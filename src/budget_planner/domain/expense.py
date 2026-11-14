@@ -15,11 +15,14 @@ class Expense:
     description: str | None
     amount: Money
     id: UUID = field(default_factory=uuid4)
+    card_id: UUID | None = None
 
     def __post_init__(self):
         if self.end_date is not None and self.end_date < self.start_date:
             raise ValueError("end_date cannot be before start_date")
 
+    # An expense is the same expense while its id is the same, even after
+    # its amount or dates are edited.
     def __eq__(self, other):
         if not isinstance(other, Expense):
             return NotImplemented

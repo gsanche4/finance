@@ -1,8 +1,10 @@
 from pathlib import Path
 from budget_planner.ui.terminal_app import TerminalApp
 
-CSV_PATH = Path(__file__).parent / "data" / "expenses.csv"
+DATA_DIR = Path(__file__).parent / "data"
+CSV_PATH = DATA_DIR / "expenses.csv"
+CARDS_PATH = DATA_DIR / "cards.csv"
 
 if __name__ == "__main__":
-    app = TerminalApp(CSV_PATH)
+    app = TerminalApp(CSV_PATH, CARDS_PATH)
     app.run()
