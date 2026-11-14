@@ -1,5 +1,4 @@
 from dataclasses import replace
-from datetime import date
 from uuid import UUID
 from budget_planner.domain.expense import Expense
 from budget_planner.domain.money import Money
@@ -9,9 +8,13 @@ from budget_planner.storage.csv_io import (
     cell,
     line_error,
     parse_field,
+    parse_optional_date,
+    parse_required_date,
+    parse_required_text,
     read_rows,
     write_rows,
 )
+from budget_planner.storage.entity_list import added, removed, replaced
 
 # card_id is optional when reading, so files from before cards existed still
 # load. It is always written, so the first save upgrades an old file.
@@ -24,30 +27,14 @@ EXPENSE_COLUMNS = REQUIRED_COLUMNS + ("card_id",)
 ExpenseCsvError = CsvDataError
 
 
-def parse_optional_date(value: str) -> date | None:
-    if not value:
-        return None
-    return date.fromisoformat(value)
+def parse_frequency(value: str) -> PaymentFrequency:
+    return PaymentFrequency(value.lower())
 
 
 def _parse_optional_uuid(value: str) -> UUID | None:
     if not value:
         return None
     return UUID(value)
-
-
-def parse_required_text(value: str) -> str:
-    if not value:
-        raise ValueError("must not be blank")
-    return value
-
-
-def parse_required_date(value: str) -> date:
-    return date.fromisoformat(value)
-
-
-def parse_frequency(value: str) -> PaymentFrequency:
-    return PaymentFrequency(value.lower())
 
 
 def parse_expense_row(row: dict) -> Expense:
@@ -109,29 +96,18 @@ def save_expenses(csv_path, expenses: list[Expense]) -> None:
 
 def add_expense(csv_path, expense: Expense) -> None:
     expenses = load_expenses(csv_path)
-    if expense in expenses:
-        raise ValueError(f"an expense with id {expense.id} already exists")
-    expenses.append(expense)
-    save_expenses(csv_path, expenses)
+    save_expenses(csv_path, added(expenses, expense, "expense"))
 
 
 def update_expense(csv_path, expense: Expense) -> None:
     """Replace the saved expense that has the same id."""
     expenses = load_expenses(csv_path)
-    for index, saved in enumerate(expenses):
-        if saved.id == expense.id:
-            expenses[index] = expense
-            save_expenses(csv_path, expenses)
-            return
-    raise ValueError(f"no expense with id {expense.id}")
+    save_expenses(csv_path, replaced(expenses, expense, "expense"))
 
 
 def delete_expense(csv_path, expense_id: UUID) -> None:
     expenses = load_expenses(csv_path)
-    remaining = [expense for expense in expenses if expense.id != expense_id]
-    if len(remaining) == len(expenses):
-        raise ValueError(f"no expense with id {expense_id}")
-    save_expenses(csv_path, remaining)
+    save_expenses(csv_path, removed(expenses, expense_id, "expense"))
 
 
 def unassign_card(csv_path, card_id: UUID) -> int:

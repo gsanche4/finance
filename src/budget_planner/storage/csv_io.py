@@ -2,6 +2,7 @@ import csv
 import os
 import tempfile
 from collections.abc import Callable, Iterable
+from datetime import date
 from pathlib import Path
 
 
@@ -67,3 +68,19 @@ def parse_field(row: dict, column: str, parse: Callable[[str], object]):
 
 def line_error(csv_path, line_number: int, error) -> CsvDataError:
     return CsvDataError(f"{csv_path} line {line_number}: {error}")
+
+
+def parse_required_text(value: str) -> str:
+    if not value:
+        raise ValueError("must not be blank")
+    return value
+
+
+def parse_required_date(value: str) -> date:
+    return date.fromisoformat(value)
+
+
+def parse_optional_date(value: str) -> date | None:
+    if not value:
+        return None
+    return date.fromisoformat(value)

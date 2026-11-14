@@ -3,7 +3,11 @@ from datetime import date
 
 from budget_planner.domain.expense_occurrence import ExpenseOccurrence
 from budget_planner.domain.money import Money
+from budget_planner.domain.date_range import DateRange
 from budget_planner.ui.expense_table import (
+    HIGHLIGHT_NOTE,
+    RED,
+    RESET,
     TABLE_WIDTH,
     expense_table,
     grouped_expense_table,
@@ -116,3 +120,58 @@ class TestGroupedExpenseTable(unittest.TestCase):
 
         self.assertIn("One", table)
         self.assertIn("Two", table)
+
+
+class TestHighlighting(unittest.TestCase):
+    WINDOW = DateRange(date(2026, 11, 1), date(2026, 11, 15))
+
+    def setUp(self):
+        self.inside = _occurrence(merchant="Inside", due_date=date(2026, 11, 14))
+        self.on_the_end_day = _occurrence(merchant="OnEnd", due_date=date(2026, 11, 15))
+        self.before = _occurrence(merchant="Before", due_date=date(2026, 10, 31))
+
+    def table(self, color=True, highlight=WINDOW):
+        return expense_table(
+            [self.inside, self.on_the_end_day, self.before],
+            highlight=highlight, color=color,
+        ).splitlines()
+
+    def line_for(self, lines, merchant):
+        return next(l for l in lines if merchant in l)
+
+    def test_a_row_due_inside_the_range_is_red(self):
+        line = self.line_for(self.table(), "Inside")
+
+        self.assertTrue(line.startswith(RED))
+        self.assertTrue(line.endswith(RESET))
+
+    def test_the_range_end_day_is_not_highlighted(self):
+        self.assertNotIn(RED, self.line_for(self.table(), "OnEnd"))
+
+    def test_a_row_before_the_range_is_not_highlighted(self):
+        self.assertNotIn(RED, self.line_for(self.table(), "Before"))
+
+    def test_without_color_nothing_is_highlighted(self):
+        self.assertNotIn("\x1b", "\n".join(self.table(color=False)))
+
+    def test_without_a_range_nothing_is_highlighted(self):
+        self.assertNotIn("\x1b", "\n".join(self.table(highlight=None)))
+
+    def test_the_legend_is_shown_only_when_a_row_is_highlighted(self):
+        with_row = "\n".join(self.table())
+        without = expense_table([self.before], highlight=self.WINDOW, color=True)
+
+        self.assertIn(HIGHLIGHT_NOTE, with_row)
+        self.assertNotIn(HIGHLIGHT_NOTE, without)
+
+    def test_the_colored_row_is_as_wide_as_the_plain_row(self):
+        colored = self.line_for(self.table(), "Inside")
+        plain = self.line_for(self.table(color=False), "Inside")
+
+        self.assertEqual(colored.replace(RED, "").replace(RESET, ""), plain)
+
+    def test_a_negative_amount_keeps_its_minus_sign_in_the_table(self):
+        row = expense_table([_occurrence(amount="-5.00")]).splitlines()[2]
+
+        self.assertIn("-$5.00", row)
+

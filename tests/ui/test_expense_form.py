@@ -15,7 +15,7 @@ from tests.ui.helpers import KEEP, FakeInquirer
 
 MERCHANT = "Merchant:"
 DESCRIPTION = "Description (optional):"
-AMOUNT = "Amount (for example 12.50):"
+AMOUNT = "Amount:"
 START = "First due date (YYYY-MM-DD):"
 END = "Last due date (YYYY-MM-DD, blank if it never ends):"
 

@@ -4,6 +4,8 @@ __pycache__/
 *.egg-info/
 README.md
 data/*.csv
+*.xlsx
 !data/expenses.example.csv
 !data/cards.example.csv
+!data/paychecks.example.csv
 CLAUDE.md

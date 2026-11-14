@@ -2,13 +2,15 @@ import contextlib
 import io
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from uuid import UUID
 
+from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.money import Money
 from budget_planner.storage.card_csv import load_cards
 from budget_planner.storage.expense_csv import load_expenses
+from budget_planner.storage.paycheck_csv import load_paychecks
 from budget_planner.ui.expense_form import NEW_CATEGORY
 from budget_planner.ui.terminal_app import TerminalApp
 
@@ -22,6 +24,8 @@ DENTIST = "22222222-2222-4222-8222-222222222222"
 GYM = "33333333-3333-4333-8333-333333333333"
 EVERYDAY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 TRAVEL = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+PAY_A = "aaaa0001-0000-4000-8000-000000000001"
+PAY_B = "aaaa0002-0000-4000-8000-000000000002"
 
 PHONE_NAME = "Phone Co - Phone ($35.00)"
 DENTIST_NAME = "Dentist - health ($50.00)"
@@ -48,7 +52,18 @@ class TerminalAppTestCase(unittest.TestCase):
             f"id,nickname\n{EVERYDAY},Everyday card\n{TRAVEL},Travel card\n",
             encoding="utf-8",
         )
-        self.app = TerminalApp(self.expenses_path, self.cards_path)
+        # Two paychecks around today: a 14-day window that contains today.
+        today = date.today()
+        self.paychecks_path = directory / "paychecks.csv"
+        self.paychecks_path.write_text(
+            "id,source,check_date,amount\n"
+            f"{PAY_A},Acme,{today - timedelta(days=3)},1200.00\n"
+            f"{PAY_B},Acme,{today + timedelta(days=11)},1250.00\n",
+            encoding="utf-8",
+        )
+        self.app = TerminalApp(
+            self.expenses_path, self.cards_path, self.paychecks_path
+        )
 
     def run_action(self, action, *answers) -> str:
         """Run `action` with scripted answers; returns what it printed."""
@@ -247,6 +262,396 @@ class TestCards(TerminalAppTestCase):
         output = self.run_action(self.app.rename_card)
 
         self.assertIn("no cards yet", output)
+
+
+class TestCategorySummary(TerminalAppTestCase):
+    MONTH = "Which month? (YYYY-MM, blank for this month)"
+
+    def test_shows_each_category_with_its_total_and_share_for_the_month(self):
+        output = self.run_action(self.app.show_category_summary, "2026-11")
+
+        self.assertIn("Spending by category: November 2026", output)
+        self.assertIn("health", output)
+        self.assertIn("$50.00", output)
+        self.assertIn("43.5%", output)
+        self.assertIn("$114.99", output)
+
+    def test_biggest_category_is_listed_first(self):
+        output = self.run_action(self.app.show_category_summary, "2026-11")
+
+        self.assertLess(output.index("health"), output.index("utility"))
+        self.assertLess(output.index("utility"), output.index("fitness"))
+
+    def test_blank_means_the_current_month(self):
+        output = self.run_action(self.app.show_category_summary, "")
+
+        self.assertIn(date.today().strftime("%B %Y"), output)
+
+    def test_a_month_before_any_expense_started_has_nothing_to_show(self):
+        output = self.run_action(self.app.show_category_summary, "2025-01")
+
+        self.assertIn("No expenses in this period.", output)
+
+    def test_the_month_prompt_refuses_text_that_is_not_a_month(self):
+        with FakeInquirer("2026-11") as fake:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.app.show_category_summary()
+        validator = fake.validators[self.MONTH]
+
+        from prompt_toolkit.document import Document
+        from prompt_toolkit.validation import ValidationError
+        for text in ["nope", "2026-13", "11/2026"]:
+            with self.subTest(text=text):
+                with self.assertRaises(ValidationError):
+                    validator.validate(Document(text))
+
+    def test_a_broken_expenses_file_prints_a_message(self):
+        self.expenses_path.unlink()
+
+        output = self.run_action(self.app.show_category_summary)
+
+        self.assertIn("Could not load expenses", output)
+
+    def test_the_menu_offers_the_summary(self):
+        output = self.run_action(
+            self.app.show_main_menu, "Category Summary", "2026-11"
+        )
+
+        self.assertIn("Spending by category", output)
+
+
+class TestDashboard(TerminalAppTestCase):
+    def test_the_dashboard_is_shown_when_the_app_starts(self):
+        output = self.run_action(self.app.run, "Exit")
+
+        self.assertIn("Budget dashboard", output)
+        self.assertIn("Upcoming expenses", output)
+        self.assertIn(
+            f"Spending by category: {date.today():%B %Y}", output
+        )
+
+    def test_it_lists_the_expenses_and_this_months_totals_without_any_clicks(self):
+        output = self.run_action(self.app.run, "Exit")
+
+        self.assertIn("Phone Co", output)
+        self.assertIn("Dentist", output)
+        self.assertIn("Total", output)
+
+    def test_it_is_shown_again_each_time_the_menu_comes_back(self):
+        output = self.run_action(
+            self.app.run, "Manage Cards", "Back", "Exit"
+        )
+
+        self.assertEqual(output.count("Budget dashboard"), 2)
+
+    def test_it_reflects_a_change_made_during_the_session(self):
+        output = self.run_action(
+            self.app.run,
+            "Manage Expenses", "Delete an expense", DENTIST_NAME, True,
+            "Back", "Exit",
+        )
+
+        first, second = output.split("Budget dashboard")[1:3]
+        self.assertIn("Dentist", first)
+        self.assertNotIn("Dentist", second.split("Deleted")[0])
+
+    def test_a_broken_expenses_file_still_lets_the_menu_open(self):
+        self.expenses_path.unlink()
+
+        output = self.run_action(self.app.run, "Exit")
+
+        self.assertIn("Could not load expenses", output)
+        self.assertNotIn("Budget dashboard", output)
+        self.assertFalse(self.app.running)
+
+
+class PayWindowTestCase(TerminalAppTestCase):
+    """Three one-time bills around a window that runs from three days ago."""
+
+    def setUp(self):
+        super().setUp()
+        today = date.today()
+        self.window_start = today - timedelta(days=3)
+        self.next_check = today + timedelta(days=11)
+        self.expenses_path.write_text(
+            EXPENSES_HEADER
+            + f"{PHONE},{today - timedelta(days=10)},,once,misc,Before,,10.00,\n"
+            + f"{DENTIST},{today + timedelta(days=5)},,once,rent,Landlord,,100.00,\n"
+            + f"{GYM},{today + timedelta(days=20)},,once,misc,Later,,7.00,\n",
+            encoding="utf-8",
+        )
+
+    def first_check(self) -> str:
+        return f"{self.window_start:%m/%d/%y} - income $1,200.00"
+
+    def second_check(self) -> str:
+        return f"{self.next_check:%m/%d/%y} - income $1,250.00"
+
+
+class TestViewPayWindow(PayWindowTestCase):
+    def test_shows_income_expenses_and_take_home(self):
+        output = self.run_action(self.app.show_pay_window, self.first_check())
+
+        self.assertRegex(output, r"Income\s+\$1,200\.00")
+        self.assertRegex(output, r"Expenses\s+\$100\.00")
+        self.assertRegex(output, r"Take home\s+\$1,100\.00")
+
+    def test_lists_only_the_bills_due_inside_the_window(self):
+        output = self.run_action(self.app.show_pay_window, self.first_check())
+
+        self.assertIn("Landlord", output)
+        self.assertNotIn("Before", output)
+        self.assertNotIn("Later", output)
+
+    def test_the_window_ends_the_day_before_the_next_paycheck(self):
+        output = self.run_action(self.app.show_pay_window, self.first_check())
+
+        last_day = self.next_check - timedelta(days=1)
+        self.assertIn(
+            f"{self.window_start:%m/%d/%y} to {last_day:%m/%d/%y} (14 days)", output
+        )
+
+    def test_the_last_paycheck_has_a_one_month_window(self):
+        output = self.run_action(self.app.show_pay_window, self.second_check())
+
+        self.assertIn("Later", output)
+        self.assertRegex(output, r"Expenses\s+\$7\.00")
+        self.assertRegex(output, r"Income\s+\$1,250\.00")
+
+    def test_cancelling_shows_nothing(self):
+        output = self.run_action(self.app.show_pay_window, "Cancel")
+
+        self.assertEqual(output.strip(), "")
+
+    def test_with_no_paychecks_it_says_so(self):
+        self.paychecks_path.unlink()
+
+        output = self.run_action(self.app.show_pay_window)
+
+        self.assertIn("There are no paychecks yet", output)
+
+    def test_a_broken_paychecks_file_prints_a_message(self):
+        self.paychecks_path.write_text("id,source\n", encoding="utf-8")
+
+        output = self.run_action(self.app.show_pay_window)
+
+        self.assertIn("Could not load paychecks", output)
+
+    def test_the_menu_offers_it(self):
+        output = self.run_action(
+            self.app.show_main_menu, "View Pay Window", self.first_check()
+        )
+
+        self.assertIn("Pay window:", output)
+
+
+class TestForecast(PayWindowTestCase):
+    MONTHS = "How many months ahead? (1-60, blank for 3)"
+
+    def test_by_check_shows_each_pay_window_with_totals(self):
+        output = self.run_action(self.app.show_forecast, "1", "By check")
+
+        self.assertIn("Forecast by check", output)
+        self.assertIn("$1,200.00", output)
+        self.assertIn("$100.00", output)
+        self.assertIn("$1,250.00", output)
+        self.assertIn("$7.00", output)
+        total = next(l for l in output.splitlines() if l.startswith("Total"))
+        self.assertIn("$2,450.00", total)
+        self.assertIn("$107.00", total)
+        self.assertIn("$2,343.00", total)
+
+    def test_by_month_counts_entered_paychecks_and_bills_in_the_period(self):
+        output = self.run_action(self.app.show_forecast, "1", "By month")
+
+        self.assertIn("Forecast by month", output)
+        total = next(l for l in output.splitlines() if l.startswith("Total"))
+        # Only the second paycheck (in 11 days) and the two bills ahead are in range.
+        self.assertIn("$1,250.00", total)
+        self.assertIn("$107.00", total)
+        self.assertIn("$1,143.00", total)
+
+    def test_blank_months_means_three(self):
+        output = self.run_action(self.app.show_forecast, "", "By month")
+
+        lines = output.splitlines()
+        dashes = [i for i, line in enumerate(lines) if set(line) == {"-"}]
+        data_rows = lines[dashes[0] + 1 : dashes[1]]
+        expected = DateRange.months_from(date.today(), 3).calendar_months()
+        self.assertEqual(len(data_rows), len(expected))
+
+    def test_the_months_prompt_refuses_bad_numbers(self):
+        with FakeInquirer("1", "By month") as fake:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.app.show_forecast()
+        validator = fake.validators[self.MONTHS]
+
+        from prompt_toolkit.document import Document
+        from prompt_toolkit.validation import ValidationError
+        for text in ["abc", "0", "61"]:
+            with self.subTest(text=text):
+                with self.assertRaises(ValidationError):
+                    validator.validate(Document(text))
+
+    def test_without_paychecks_by_check_says_to_enter_some(self):
+        self.paychecks_path.unlink()
+
+        output = self.run_action(self.app.show_forecast, "1", "By check")
+
+        self.assertIn("No pay windows in this period", output)
+
+    def test_without_paychecks_by_month_still_shows_the_bills(self):
+        self.paychecks_path.unlink()
+
+        output = self.run_action(self.app.show_forecast, "1", "By month")
+
+        total = next(l for l in output.splitlines() if l.startswith("Total"))
+        self.assertIn("$107.00", total)
+
+    def test_a_broken_expenses_file_prints_a_message(self):
+        self.expenses_path.unlink()
+
+        output = self.run_action(self.app.show_forecast)
+
+        self.assertIn("Could not load expenses", output)
+
+    def test_a_broken_paychecks_file_prints_a_message(self):
+        self.paychecks_path.write_text("id,source\n", encoding="utf-8")
+
+        output = self.run_action(self.app.show_forecast)
+
+        self.assertIn("Could not load paychecks", output)
+
+    def test_the_menu_offers_it(self):
+        output = self.run_action(
+            self.app.show_main_menu, "Forecast", "1", "By month"
+        )
+
+        self.assertIn("Forecast by month", output)
+
+    def test_the_output_has_no_color_codes_when_not_on_a_terminal(self):
+        output = self.run_action(self.app.show_forecast, "1", "By check")
+
+        self.assertNotIn("\x1b", output)
+
+
+class TestDashboardPayWindow(PayWindowTestCase):
+    def test_the_dashboard_shows_the_current_pay_window(self):
+        output = self.run_action(self.app.run, "Exit")
+
+        self.assertIn("Pay window:", output)
+        self.assertRegex(output, r"Take home\s+\$1,100\.00")
+
+    def test_without_paychecks_the_dashboard_says_how_to_add_one(self):
+        self.paychecks_path.unlink()
+
+        output = self.run_action(self.app.run, "Exit")
+
+        self.assertIn("No paychecks entered yet", output)
+        self.assertIn("Upcoming expenses", output)
+
+    def test_a_broken_paychecks_file_does_not_stop_the_dashboard(self):
+        self.paychecks_path.write_text("id,source\n", encoding="utf-8")
+
+        output = self.run_action(self.app.run, "Exit")
+
+        self.assertIn("Could not load paychecks", output)
+        self.assertIn("Upcoming expenses", output)
+
+    def test_the_output_has_no_color_codes_when_not_on_a_terminal(self):
+        output = self.run_action(self.app.run, "Exit")
+
+        self.assertNotIn("\x1b", output)
+
+
+class TestManageIncome(TerminalAppTestCase):
+    def paychecks(self):
+        return load_paychecks(self.paychecks_path)
+
+    def acme_check(self, paycheck_id: str) -> str:
+        paycheck = next(p for p in self.paychecks() if str(p.id) == paycheck_id)
+        return f"{paycheck.check_date:%m/%d/%y} - Acme (${paycheck.amount:,.2f})"
+
+    def test_adding_a_paycheck_with_a_new_source(self):
+        self.run_action(
+            self.app.add_paycheck,
+            "+ New source", "Freelance", "2027-01-15", "300.50",
+        )
+
+        added = self.paychecks()[-1]
+        self.assertEqual(added.source, "Freelance")
+        self.assertEqual(added.check_date, date(2027, 1, 15))
+        self.assertEqual(len(self.paychecks()), 3)
+
+    def test_adding_a_paycheck_from_an_existing_source(self):
+        self.run_action(
+            self.app.add_paycheck, "Acme", "2027-01-15", "1300.00",
+        )
+
+        self.assertEqual(self.paychecks()[-1].source, "Acme")
+
+    def test_adding_the_first_paycheck_creates_the_file(self):
+        self.paychecks_path.unlink()
+
+        self.run_action(self.app.add_paycheck, "Acme", "2027-01-15", "1300.00")
+
+        self.assertEqual(len(self.paychecks()), 1)
+
+    def test_editing_the_amount_keeps_the_rest_and_the_position(self):
+        output = self.run_action(
+            self.app.edit_paycheck, self.acme_check(PAY_A), KEEP, KEEP, "1300.00",
+        )
+
+        edited = self.paychecks()[0]
+        self.assertEqual(str(edited.id), PAY_A)
+        self.assertEqual(edited.amount, Money.from_str("1300.00"))
+        self.assertEqual(edited.source, "Acme")
+        self.assertIn("Updated", output)
+
+    def test_cancelling_the_picker_changes_nothing(self):
+        before = self.paychecks_path.read_text()
+
+        self.run_action(self.app.edit_paycheck, "Cancel")
+
+        self.assertEqual(self.paychecks_path.read_text(), before)
+
+    def test_deleting_removes_only_that_paycheck(self):
+        output = self.run_action(
+            self.app.delete_paycheck, self.acme_check(PAY_A), True
+        )
+
+        self.assertEqual([str(p.id) for p in self.paychecks()], [PAY_B])
+        self.assertIn("Deleted", output)
+
+    def test_declining_to_delete_keeps_everything(self):
+        before = self.paychecks_path.read_text()
+
+        output = self.run_action(
+            self.app.delete_paycheck, self.acme_check(PAY_A), False
+        )
+
+        self.assertEqual(self.paychecks_path.read_text(), before)
+        self.assertIn("Nothing was deleted", output)
+
+    def test_with_no_paychecks_the_picker_says_so(self):
+        self.paychecks_path.unlink()
+
+        output = self.run_action(self.app.edit_paycheck)
+
+        self.assertIn("There are no paychecks yet", output)
+
+    def test_the_submenu_returns_on_back(self):
+        self.run_action(self.app.show_main_menu, "Manage Income", "Back")
+
+        self.assertTrue(self.app.running)
+
+    def test_the_most_recent_paycheck_is_offered_first(self):
+        with contextlib.redirect_stdout(io.StringIO()), FakeInquirer("Cancel") as fake:
+            self.app.edit_paycheck()
+
+        offered = fake.offered["Which paycheck do you want to edit?"]
+        self.assertEqual(offered[0], self.acme_check(PAY_B))
+        self.assertEqual(offered[-1], "Cancel")
 
 
 class TestMenusAndLoadErrors(TerminalAppTestCase):

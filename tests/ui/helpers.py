@@ -33,6 +33,7 @@ class FakeInquirer:
         self._answers = deque(answers)
         self.messages = []
         self.validators = {}
+        self.offered = {}  # prompt message -> names of the choices shown
 
     def __enter__(self):
         self._patch = mock.patch.multiple(
@@ -59,6 +60,7 @@ class FakeInquirer:
             choices=choices, default=default, pointer="", marker="",
             marker_pl="", multiselect=False, session_result={},
         )
+        self.offered[message] = [choice["name"] for choice in control.choices]
         if answer is not KEEP:
             names = [choice["name"] for choice in control.choices]
             if answer not in names:

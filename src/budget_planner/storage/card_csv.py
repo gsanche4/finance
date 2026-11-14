@@ -1,6 +1,7 @@
 from pathlib import Path
 from uuid import UUID
 from budget_planner.domain.card import Card, ensure_nickname_is_free
+from budget_planner.storage.entity_list import added, removed, replaced
 from budget_planner.storage.csv_io import (
     cell,
     line_error,
@@ -57,29 +58,18 @@ def save_cards(csv_path, cards: list[Card]) -> None:
 
 def add_card(csv_path, card: Card) -> None:
     cards = load_cards(csv_path)
-    if card in cards:
-        raise ValueError(f"a card with id {card.id} already exists")
     ensure_nickname_is_free(cards, card)
-    cards.append(card)
-    save_cards(csv_path, cards)
+    save_cards(csv_path, added(cards, card, "card"))
 
 
 def update_card(csv_path, card: Card) -> None:
     """Replace the saved card that has the same id (for example to rename)."""
     cards = load_cards(csv_path)
     ensure_nickname_is_free(cards, card)
-    for index, saved in enumerate(cards):
-        if saved.id == card.id:
-            cards[index] = card
-            save_cards(csv_path, cards)
-            return
-    raise ValueError(f"no card with id {card.id}")
+    save_cards(csv_path, replaced(cards, card, "card"))
 
 
 def delete_card(csv_path, card_id: UUID) -> None:
     """Remove the card. Clear it from expenses first (see unassign_card)."""
     cards = load_cards(csv_path)
-    remaining = [card for card in cards if card.id != card_id]
-    if len(remaining) == len(cards):
-        raise ValueError(f"no card with id {card_id}")
-    save_cards(csv_path, remaining)
+    save_cards(csv_path, removed(cards, card_id, "card"))

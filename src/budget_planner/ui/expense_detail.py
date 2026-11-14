@@ -1,5 +1,6 @@
 from datetime import date
 from budget_planner.domain.expense import Expense
+from budget_planner.ui.money_text import dollars
 
 _LABEL_WIDTH = 11
 
@@ -20,6 +21,9 @@ def expense_detail(
     card_label: str
 ) -> str:
     """Everything about one expense, as text."""
+    last_due = expense.end_date
+    if not expense.frequency.repeats:
+        last_due = expense.start_date
     title = expense.merchant
     if expense.description:
         title = f"{expense.merchant} - {expense.description}"
@@ -28,10 +32,10 @@ def expense_detail(
         title,
         "-" * len(title),
         _line("Category", expense.category),
-        _line("Amount", f"${expense.amount:,.2f}"),
+        _line("Amount", dollars(expense.amount)),
         _line("Frequency", expense.frequency.value),
         _line("First due", _show_date(expense.start_date, "")),
-        _line("Last due", _show_date(expense.end_date, "never")),
+        _line("Last due", _show_date(last_due, "never")),
         _line("Next due", _show_date(next_due_date, "none (ended)")),
         _line("Card", card_label),
     ])

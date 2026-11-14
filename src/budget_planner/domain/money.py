@@ -39,6 +39,11 @@ class Money:
             return NotImplemented
         return Money(self.amount + other.amount)
 
+    def __sub__(self, other):
+        if not isinstance(other, Money):
+            return NotImplemented
+        return Money(self.amount - other.amount)
+
     def __format__(self, spec: str) -> str:
         return format(self.amount, spec)
 

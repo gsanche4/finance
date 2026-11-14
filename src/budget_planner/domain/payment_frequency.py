@@ -1,3 +1,4 @@
+from datetime import date
 from enum import Enum
 from dateutil.relativedelta import relativedelta
 
@@ -7,10 +8,36 @@ class PaymentFrequency(Enum):
     WEEKLY = "weekly"
     MONTHLY = "monthly"
     YEARLY = "yearly"
+    ONCE = "once"
+
+    @property
+    def repeats(self) -> bool:
+        return self is not PaymentFrequency.ONCE
 
     @property
     def step(self) -> relativedelta:
+        if not self.repeats:
+            raise ValueError("a one-time expense has no repeat step")
         return _STEPS[self]
+
+    def whole_periods_between(self, start: date, day: date) -> int:
+        """How many whole periods fit between `start` and `day`.
+
+        Never more than the true count, so a due date computed from it is
+        never past `day`; callers step forward from here. It is 0 when `day`
+        is not after `start`. This lets a schedule jump straight to a date
+        instead of counting up from the start.
+        """
+        if day <= start or not self.repeats:
+            return 0
+        if self is PaymentFrequency.DAILY:
+            return (day - start).days
+        if self is PaymentFrequency.WEEKLY:
+            return (day - start).days // 7
+        gap = relativedelta(day, start)
+        if self is PaymentFrequency.MONTHLY:
+            return gap.years * 12 + gap.months
+        return gap.years
 
 
 _STEPS = {

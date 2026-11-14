@@ -65,3 +65,16 @@ class TestExpenseDetail(unittest.TestCase):
         }
 
         self.assertEqual(len(value_columns), 1)
+
+
+class TestOneTimeExpenseDetail(unittest.TestCase):
+    def test_a_one_time_expense_ends_on_its_own_date_not_never(self):
+        expense = _create_expense(
+            start_date=date(2026, 11, 10), frequency=PaymentFrequency.ONCE
+        )
+
+        detail = expense_detail(expense, date(2026, 11, 10), "(no card)")
+
+        self.assertIn("once", detail)
+        self.assertNotIn("never", detail)
+        self.assertEqual(detail.count("11/10/26"), 3)  # first, last, next

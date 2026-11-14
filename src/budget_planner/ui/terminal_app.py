@@ -1,9 +1,17 @@
+import sys
 from dataclasses import replace
 from datetime import date
 from InquirerPy import inquirer
 from budget_planner.domain.card import Card, card_label
+from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.expense import Expense
+from budget_planner.domain.forecast import forecast_by_check, forecast_by_month
+from budget_planner.domain.money import Money
+from budget_planner.domain.occurrences_in import occurrences_in
+from budget_planner.domain.pay_window import check_dates, pay_window
+from budget_planner.domain.paycheck import Paycheck
 from budget_planner.domain.schedule import first_occurrence_on_or_after
+from budget_planner.domain.summary import summarize_by_category
 from budget_planner.storage.card_csv import (
     add_card,
     delete_card,
@@ -17,8 +25,21 @@ from budget_planner.storage.expense_csv import (
     unassign_card,
     update_expense,
 )
+from budget_planner.storage.paycheck_csv import (
+    add_paycheck,
+    delete_paycheck,
+    load_paychecks,
+    update_paycheck,
+)
+from budget_planner.ui.category_summary import category_summary_table
+from budget_planner.ui.dashboard import dashboard
 from budget_planner.ui.expense_detail import expense_detail
 from budget_planner.ui.expense_form import prompt_for_expense
+from budget_planner.ui.money_text import dollars
+from budget_planner.ui.forecast_table import forecast_table
+from budget_planner.ui.month_input import parse_month, parse_months_ahead
+from budget_planner.ui.pay_window import pay_window_detail
+from budget_planner.ui.paycheck_form import prompt_for_paycheck
 from budget_planner.ui.prompts import choose_one
 from budget_planner.ui.validators import card_nickname_check, validator
 from budget_planner.ui.view_expenses import Grouping, view_expenses
@@ -30,30 +51,58 @@ GROUPING_CHOICES = {
 }
 
 
+FORECAST_CHOICES = {"By month": False, "By check": True}
+
+
 def _describe(expense: Expense) -> str:
     detail = expense.description or expense.category
     return f"{expense.merchant} - {detail} (${expense.amount:,.2f})"
 
 
+def _describe_paycheck(paycheck: Paycheck) -> str:
+    return (
+        f"{paycheck.check_date:%m/%d/%y} - {paycheck.source} "
+        f"({dollars(paycheck.amount)})"
+    )
+
+
 class TerminalApp:
-    def __init__(self, csv_path, cards_path):
+    def __init__(self, csv_path, cards_path, paychecks_path):
         self.csv_path = csv_path
         self.cards_path = cards_path
+        self.paychecks_path = paychecks_path
         self.running = True
 
     def run(self):
         try:
             while self.running:
+                self.show_dashboard()
                 self.show_main_menu()
         except KeyboardInterrupt:
             print("\nGoodbye!")
+
+    def show_dashboard(self):
+        """The home screen, shown on startup and again after every action."""
+        expenses = self._load_expenses()
+        if expenses is None:
+            return
+        paychecks = self._load_paychecks() or []
+        print()
+        print(dashboard(
+            expenses, date.today(), paychecks, color=sys.stdout.isatty()
+        ))
+        print()
 
     def show_main_menu(self):
         menu_actions = {
             "View Upcoming Expenses": self.show_upcoming_expenses,
             "View an Expense": self.show_expense_details,
+            "Category Summary": self.show_category_summary,
+            "View Pay Window": self.show_pay_window,
+            "Forecast": self.show_forecast,
             "Manage Expenses": self.show_manage_expenses_menu,
             "Manage Cards": self.show_manage_cards_menu,
+            "Manage Income": self.show_manage_income_menu,
             "Exit": self.quit,
         }
         choice = inquirer.select(
@@ -92,6 +141,72 @@ class TerminalApp:
         print()
         print(expense_detail(
             expense, next_due, card_label(expense.card_id, cards)
+        ))
+        print()
+
+    def show_category_summary(self):
+        expenses = self._load_expenses()
+        if expenses is None:
+            return
+        today = date.today()
+        text = inquirer.text(
+            message="Which month? (YYYY-MM, blank for this month)",
+            validate=validator(lambda text: parse_month(text, today)),
+        ).execute()
+        month = parse_month(text, today)
+        summary = summarize_by_category(occurrences_in(expenses, month))
+        print()
+        print(category_summary_table(summary, month))
+        print()
+
+    def show_pay_window(self):
+        expenses = self._load_expenses()
+        paychecks = self._load_paychecks()
+        if expenses is None or paychecks is None:
+            return
+        dates = check_dates(paychecks)
+        if not dates:
+            print("There are no paychecks yet. Add one under Manage Income.")
+            return
+
+        def describe(check_date: date) -> str:
+            income = sum(
+                (p.amount for p in paychecks if p.check_date == check_date),
+                Money.zero(),
+            )
+            return f"{check_date:%m/%d/%y} - income {dollars(income)}"
+
+        chosen = choose_one(
+            "Which paycheck starts the window?",
+            sorted(dates, reverse=True), describe,
+        )
+        if chosen is None:
+            return
+        window = pay_window(chosen, paychecks, expenses)
+        print()
+        print(pay_window_detail(window, color=sys.stdout.isatty()))
+        print()
+
+    def show_forecast(self):
+        expenses = self._load_expenses()
+        paychecks = self._load_paychecks()
+        if expenses is None or paychecks is None:
+            return
+        text = inquirer.text(
+            message="How many months ahead? (1-60, blank for 3)",
+            validate=validator(parse_months_ahead),
+        ).execute()
+        choice = inquirer.select(
+            message="Show it by:", choices=list(FORECAST_CHOICES)
+        ).execute()
+        by_check = FORECAST_CHOICES[choice]
+
+        date_range = DateRange.months_from(date.today(), parse_months_ahead(text))
+        build = forecast_by_check if by_check else forecast_by_month
+        forecast = build(expenses, paychecks, date_range)
+        print()
+        print(forecast_table(
+            forecast, date_range, by_check, color=sys.stdout.isatty()
         ))
         print()
 
@@ -217,6 +332,59 @@ class TerminalApp:
 
         self._save(remove, f"Deleted card {chosen.nickname!r}.")
 
+    # --- managing income ---------------------------------------------
+
+    def show_manage_income_menu(self):
+        menu_actions = {
+            "Add a paycheck": self.add_paycheck,
+            "Edit a paycheck": self.edit_paycheck,
+            "Delete a paycheck": self.delete_paycheck,
+            "Back": None,
+        }
+        self._run_submenu("Manage income:", menu_actions)
+
+    def add_paycheck(self):
+        paychecks = self._load_paychecks()
+        if paychecks is None:
+            return
+        paycheck = prompt_for_paycheck(self._sources(paychecks))
+        if paycheck is None:
+            print("Cancelled. Nothing was saved.")
+            return
+        self._save(lambda: add_paycheck(self.paychecks_path, paycheck),
+                   f"Added {_describe_paycheck(paycheck)}.")
+
+    def edit_paycheck(self):
+        paychecks = self._load_paychecks()
+        if paychecks is None:
+            return
+        chosen = self._choose_paycheck(paychecks, "Which paycheck do you want to edit?")
+        if chosen is None:
+            return
+        updated = prompt_for_paycheck(self._sources(paychecks), existing=chosen)
+        if updated is None:
+            print("Cancelled. Nothing was changed.")
+            return
+        self._save(lambda: update_paycheck(self.paychecks_path, updated),
+                   f"Updated {_describe_paycheck(updated)}.")
+
+    def delete_paycheck(self):
+        paychecks = self._load_paychecks()
+        if paychecks is None:
+            return
+        chosen = self._choose_paycheck(paychecks, "Which paycheck do you want to delete?")
+        if chosen is None:
+            return
+        confirmed = inquirer.confirm(
+            message=f"Delete {_describe_paycheck(chosen)}? This cannot be undone.",
+            default=False,
+        ).execute()
+        if not confirmed:
+            print("Nothing was deleted.")
+            return
+        self._save(lambda: delete_paycheck(self.paychecks_path, chosen.id),
+                   f"Deleted {_describe_paycheck(chosen)}.")
+
     def quit(self):
         print("Goodbye!")
         self.running = False
@@ -248,6 +416,13 @@ class TerminalApp:
             print(f"Could not load cards: {error}")
             return None
 
+    def _load_paychecks(self) -> list[Paycheck] | None:
+        try:
+            return load_paychecks(self.paychecks_path)
+        except (OSError, ValueError) as error:
+            print(f"Could not load paychecks: {error}")
+            return None
+
     def _save(self, action, success_message: str) -> None:
         try:
             action()
@@ -259,6 +434,10 @@ class TerminalApp:
     @staticmethod
     def _categories(expenses: list[Expense]) -> list[str]:
         return sorted({expense.category for expense in expenses})
+
+    @staticmethod
+    def _sources(paychecks: list[Paycheck]) -> list[str]:
+        return sorted({paycheck.source for paycheck in paychecks})
 
     @staticmethod
     def _choose_expense(
@@ -282,3 +461,15 @@ class TerminalApp:
             return None
         ordered = sorted(cards, key=lambda c: c.nickname.casefold())
         return choose_one(message, ordered, lambda card: card.nickname)
+
+    @staticmethod
+    def _choose_paycheck(
+        paychecks: list[Paycheck] | None, message: str
+    ) -> Paycheck | None:
+        if paychecks is None:
+            return None
+        if not paychecks:
+            print("There are no paychecks yet.")
+            return None
+        ordered = sorted(paychecks, key=lambda p: (p.check_date, p.source), reverse=True)
+        return choose_one(message, ordered, _describe_paycheck)

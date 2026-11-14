@@ -1,7 +1,7 @@
+from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.expense import Expense
 from budget_planner.domain.expense_occurrence import ExpenseOccurrence
-from datetime import date
-from dateutil.relativedelta import relativedelta
+from datetime import date, timedelta
 
 
 def first_occurrence_on_or_after(
@@ -9,12 +9,21 @@ def first_occurrence_on_or_after(
 ) -> ExpenseOccurrence | None:
     """First occurrence on or after `day`, or None if the expense has ended.
 
+    A one-time expense has a single occurrence, on its start date.
+
     Every date is computed from start_date (start + n * step), never from
     the previous date.
     """
+    if not expense.frequency.repeats:
+        if expense.start_date < day:
+            return None
+        return ExpenseOccurrence(expense=expense, due_date=expense.start_date)
+
     step = expense.frequency.step
-    due_date = expense.start_date
-    occurrence_number = 0
+    occurrence_number = expense.frequency.whole_periods_between(
+        expense.start_date, day
+    )
+    due_date = expense.start_date + step * occurrence_number
 
     while due_date < day:
         occurrence_number += 1
@@ -27,27 +36,22 @@ def first_occurrence_on_or_after(
 
 
 def occurrences_between(
-    expense: Expense, first_day: date, last_day: date
+    expense: Expense,
+    date_range: DateRange
 ) -> list[ExpenseOccurrence]:
-    """All occurrences from `first_day` to `last_day`, both inclusive."""
-    if last_day < expense.start_date:
-        return []
-    if expense.end_date and first_day > expense.end_date:
-        return []
+    """All occurrences of one expense inside the range.
 
+    The range's end day is not included, like everywhere else.
+    """
     occurrences = []
+    occurrence = first_occurrence_on_or_after(
+        expense, max(expense.start_date, date_range.start)
+    )
 
-    search_start = max(expense.start_date, first_day)
-    occurrence = first_occurrence_on_or_after(expense=expense, day=search_start)
-
-    while occurrence and occurrence.due_date <= last_day:
-        if expense.end_date and occurrence.due_date > expense.end_date:
-            break
-
+    while occurrence and date_range.contains(occurrence.due_date):
         occurrences.append(occurrence)
-
         occurrence = first_occurrence_on_or_after(
-            expense=expense, day=(occurrence.due_date + relativedelta(days=1))
+            expense, occurrence.due_date + timedelta(days=1)
         )
 
     return occurrences

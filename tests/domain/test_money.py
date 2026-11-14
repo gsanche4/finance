@@ -67,3 +67,19 @@ class TestFormatting(unittest.TestCase):
 
     def test_plain_format_has_no_thousands_separator(self):
         self.assertEqual(format(Money.from_str("1234.5"), "f"), "1234.50")
+
+
+class TestSubtraction(unittest.TestCase):
+    def test_subtracts_exactly(self):
+        self.assertEqual(
+            Money.from_str("0.30") - Money.from_str("0.10"), Money.from_str("0.20")
+        )
+
+    def test_the_result_can_be_negative(self):
+        self.assertEqual(
+            Money.from_str("1.00") - Money.from_str("2.50"), Money.from_str("-1.50")
+        )
+
+    def test_subtracting_a_plain_number_is_rejected(self):
+        with self.assertRaises(TypeError):
+            Money.from_str("1.00") - 1

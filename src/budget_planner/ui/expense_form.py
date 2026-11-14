@@ -7,13 +7,16 @@ from budget_planner.domain.card import Card
 from budget_planner.domain.expense import Expense
 from budget_planner.domain.money import Money
 from budget_planner.domain.payment_frequency import PaymentFrequency
-from budget_planner.storage.expense_csv import (
-    expense_to_row,
-    parse_expense_row,
+from budget_planner.storage.csv_io import (
     parse_optional_date,
     parse_required_date,
     parse_required_text,
 )
+from budget_planner.storage.expense_csv import (
+    expense_to_row,
+    parse_expense_row,
+)
+from budget_planner.ui.prompts import ask_existing_or_new
 from budget_planner.ui.validators import validator
 
 NEW_CATEGORY = "+ New category"
@@ -46,23 +49,9 @@ def _end_date_check(start_text: str):
 
 
 def _ask_category(categories: list[str], current: str) -> str:
-    if not categories:
-        return inquirer.text(
-            message="Category:", default=current,
-            validate=validator(parse_required_text),
-        ).execute()
-
-    choices = sorted(categories) + [NEW_CATEGORY]
-    default = current if current in categories else None
-    choice = inquirer.select(
-        message="Category:", choices=choices, default=default
-    ).execute()
-    if choice == NEW_CATEGORY:
-        return inquirer.text(
-            message="New category name:",
-            validate=validator(parse_required_text),
-        ).execute()
-    return choice
+    return ask_existing_or_new(
+        "Category:", categories, current, "New category name:", NEW_CATEGORY
+    )
 
 
 def _ask_card(cards: list[Card], current_id: str) -> str:
@@ -99,7 +88,7 @@ def _ask_fields(
         message="Description (optional):", default=row["description"]
     ).execute()
     answers["amount"] = inquirer.text(
-        message="Amount (for example 12.50):", default=row["amount"],
+        message="Amount:", default=row["amount"],
         validate=validator(Money.from_str),
     ).execute()
     answers["category"] = _ask_category(categories, row["category"])
