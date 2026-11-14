@@ -1,6 +1,6 @@
 from datetime import date
 
-from budget_planner.domain.confirmation import is_overdue
+from budget_planner.domain.confirmation import first_unconfirmed, is_overdue
 from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.expense import Expense
 from budget_planner.domain.next_occurrences import next_occurrences
@@ -61,6 +61,17 @@ def dashboard(
     if overdue_count:
         heading += f" ({overdue_count} overdue)"
 
+    untracked = sum(
+        1 for e in expenses
+        if e.paid_through is None and first_unconfirmed(e, today) is not None
+    )
+    tracking_hint = ""
+    if untracked:
+        tracking_hint = (
+            f"\n{untracked} bill(s) aren't tracked yet, so a missed payment "
+            "won't show here. Open Confirm Paid and choose Start tracking."
+        )
+
     sections = [
         f"{title}\n{'=' * len(title)}",
         f"{heading}\n" + expense_table(
@@ -68,7 +79,7 @@ def dashboard(
             highlight=window.date_range if window else None,
             color=color,
             today=today,
-        ),
+        ) + tracking_hint,
         category_summary_table(
             summarize_by_category(occurrences_in(expenses, this_month)),
             this_month,

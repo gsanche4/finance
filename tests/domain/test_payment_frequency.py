@@ -91,6 +91,18 @@ class TestJumpingAheadMatchesCountingUp(unittest.TestCase):
 
         self.assertEqual(too_far, [])
 
+    def test_counts_every_whole_period_that_fits(self):
+        too_few = []
+        for frequency in REPEATING:
+            for start in STARTS:
+                for offset in range(1, 900, 11):
+                    day = start + timedelta(days=offset)
+                    count = frequency.whole_periods_between(start, day)
+                    if start + frequency.step * (count + 1) <= day:
+                        too_few.append((frequency, start, day))
+
+        self.assertEqual(too_few, [])
+
     def test_first_occurrence_matches_counting_up_from_the_start(self):
         mismatches = []
         for frequency in REPEATING:

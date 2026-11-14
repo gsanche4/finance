@@ -35,6 +35,30 @@ def first_occurrence_on_or_after(
     return ExpenseOccurrence(expense=expense, due_date=due_date)
 
 
+def last_occurrence_on_or_before(
+    expense: Expense, day: date
+) -> ExpenseOccurrence | None:
+    """The latest occurrence on or before `day`, or None if none has happened.
+
+    An expense that has ended has its final occurrence as its last one.
+    """
+    if expense.end_date is not None and day > expense.end_date:
+        day = expense.end_date
+    if day < expense.start_date:
+        return None
+    if not expense.frequency.repeats:
+        return ExpenseOccurrence(expense=expense, due_date=expense.start_date)
+
+    step = expense.frequency.step
+    occurrence_number = expense.frequency.whole_periods_between(
+        expense.start_date, day
+    )
+    return ExpenseOccurrence(
+        expense=expense,
+        due_date=expense.start_date + step * occurrence_number,
+    )
+
+
 def occurrences_between(
     expense: Expense,
     date_range: DateRange

@@ -230,3 +230,41 @@ class TestOverdueOnTheDashboard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTrackingHint(unittest.TestCase):
+    def test_untracked_bills_are_counted_in_a_hint_under_the_list(self):
+        text = dashboard(_expenses(), TODAY)
+
+        self.assertIn("2 bill(s) aren't tracked yet", text)
+        self.assertIn("Confirm Paid", text)
+
+    def test_the_hint_is_part_of_the_upcoming_section(self):
+        text = dashboard(_expenses(), TODAY)
+
+        self.assertLess(text.index("Upcoming expenses"), text.index("aren't tracked"))
+        self.assertLess(text.index("aren't tracked"), text.index("Spending by category"))
+
+    def test_tracked_bills_are_not_counted(self):
+        tracked = _create_expense(
+            merchant="Tracked", start_date=date(2026, 1, 7), paid_through=date(2026, 11, 7)
+        )
+
+        self.assertNotIn("aren't tracked", dashboard([tracked], TODAY))
+
+    def test_only_the_untracked_ones_are_counted(self):
+        tracked = _create_expense(
+            merchant="Tracked", start_date=date(2026, 1, 7), paid_through=date(2026, 11, 7)
+        )
+        untracked = _create_expense(merchant="Loose", start_date=date(2026, 1, 15))
+
+        self.assertIn("1 bill(s) aren't tracked", dashboard([tracked, untracked], TODAY))
+
+    def test_an_ended_expense_is_not_worth_tracking(self):
+        ended = _create_expense(start_date=date(2026, 1, 7), end_date=date(2026, 3, 7))
+
+        self.assertNotIn("aren't tracked", dashboard([ended], TODAY))
+
+    def test_no_expenses_no_hint(self):
+        self.assertNotIn("aren't tracked", dashboard([], TODAY))
+

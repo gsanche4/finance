@@ -23,10 +23,11 @@ class PaymentFrequency(Enum):
     def whole_periods_between(self, start: date, day: date) -> int:
         """How many whole periods fit between `start` and `day`.
 
-        Never more than the true count, so a due date computed from it is
-        never past `day`; callers step forward from here. It is 0 when `day`
-        is not after `start`. This lets a schedule jump straight to a date
-        instead of counting up from the start.
+        Exactly the count of due dates that fit: with n = this, the n-th due
+        date (start + step * n) is on or before `day` and the next one is
+        after it. It is 0 when `day` is not after `start`. This lets a
+        schedule jump straight to a date instead of counting up from the
+        start.
         """
         if day <= start or not self.repeats:
             return 0

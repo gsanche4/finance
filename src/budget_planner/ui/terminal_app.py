@@ -8,7 +8,10 @@ from budget_planner.domain.confirmation import (
     confirm_paid,
     first_unconfirmed,
     is_overdue,
+    last_confirmed,
     overdue_occurrences,
+    start_tracking,
+    unconfirm_last,
 )
 from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.expense import Expense
@@ -74,9 +77,14 @@ def _describe(expense: Expense) -> str:
 
 @dataclass(frozen=True)
 class _ConfirmEntry:
-    """One line of the Confirm Paid list; no occurrence means "all overdue"."""
+    """One line of the Confirm Paid list.
 
-    occurrence: ExpenseOccurrence | None
+    `kind` is "track" (start tracking untracked bills), "all_overdue", or
+    "one" (a single bill, held in `occurrence`).
+    """
+
+    kind: str
+    occurrence: ExpenseOccurrence | None = None
 
 
 def _describe_paycheck(paycheck: Paycheck) -> str:
@@ -117,6 +125,7 @@ class TerminalApp:
         menu_actions = {
             "View Upcoming Expenses": self.show_upcoming_expenses,
             "Confirm Paid": self.show_confirm_paid,
+            "Undo Paid": self.show_undo_paid,
             "View an Expense": self.show_expense_details,
             "Category Summary": self.show_category_summary,
             "View Pay Window": self.show_pay_window,
@@ -252,11 +261,25 @@ class TerminalApp:
             overdue_count = sum(
                 len(overdue_occurrences(e, today)) for e in expenses
             )
-            entries = [_ConfirmEntry(None)] if overdue_count else []
-            entries += [_ConfirmEntry(occurrence) for occurrence in due]
+            untracked = [
+                e for e in expenses
+                if e.paid_through is None
+                and first_unconfirmed(e, today) is not None
+            ]
+            entries = []
+            if untracked:
+                entries.append(_ConfirmEntry("track"))
+            if overdue_count:
+                entries.append(_ConfirmEntry("all_overdue"))
+            entries += [_ConfirmEntry("one", occurrence) for occurrence in due]
 
             def describe(entry: _ConfirmEntry) -> str:
-                if entry.occurrence is None:
+                if entry.kind == "track":
+                    return (
+                        f"Start tracking {len(untracked)} bill(s): count "
+                        "everything before today as paid"
+                    )
+                if entry.kind == "all_overdue":
                     return f"Mark all {overdue_count} overdue bill(s) as paid"
                 occurrence = entry.occurrence
                 late = "  OVERDUE" if is_overdue(occurrence, today) else ""
@@ -268,7 +291,18 @@ class TerminalApp:
             chosen = choose_one("Which bill is paid?", entries, describe)
             if chosen is None:
                 return
-            if chosen.occurrence is None:
+
+            if chosen.kind == "track":
+                updated = [start_tracking(e, today) for e in expenses]
+                self._save(
+                    lambda: save_expenses(self.csv_path, updated),
+                    f"Now tracking {len(untracked)} bill(s). One you have not "
+                    "confirmed by its due date will show as overdue. To mark "
+                    "an earlier bill unpaid, use Undo Paid.",
+                )
+                continue
+
+            if chosen.kind == "all_overdue":
                 updated = [confirm_all_overdue(e, today) for e in expenses]
                 self._save(
                     lambda: save_expenses(self.csv_path, updated),
@@ -286,8 +320,47 @@ class TerminalApp:
             self._save(
                 lambda: update_expense(self.csv_path, paid),
                 f"Confirmed {_describe(expense)} paid for "
-                f"{chosen.occurrence.due_date:%m/%d/%y}.{after}",
+                f"{chosen.occurrence.due_date:%m/%d/%y}.{after} "
+                "Wrong one? Use Undo Paid.",
             )
+
+    def show_undo_paid(self):
+        """Take back the most recent confirmed payment of one expense.
+
+        One step at a time (then back to the dashboard), so an extra click
+        cannot quietly undo a second payment. Run it again to go back further.
+        """
+        expenses = self._load_expenses()
+        if expenses is None:
+            return
+        paid = [e for e in expenses if last_confirmed(e) is not None]
+        if not paid:
+            print("There is nothing to undo.")
+            return
+        ordered = sorted(
+            paid, key=lambda e: (e.category, e.merchant, e.description or "")
+        )
+
+        def describe(expense: Expense) -> str:
+            last_paid = last_confirmed(expense).due_date
+            return f"{_describe(expense)} - last paid {last_paid:%m/%d/%y}"
+
+        chosen = choose_one(
+            "Whose last confirmed payment do you want to undo?",
+            ordered, describe,
+        )
+        if chosen is None:
+            return
+
+        undone = last_confirmed(chosen).due_date
+        reopened = unconfirm_last(chosen)
+        following = first_unconfirmed(reopened, date.today())
+        after = f" Next due {following.due_date:%m/%d/%y}." if following else ""
+        self._save(
+            lambda: update_expense(self.csv_path, reopened),
+            f"Undid {undone:%m/%d/%y} for {_describe(chosen)}: "
+            f"it is unpaid again.{after}",
+        )
 
     # --- managing expenses -------------------------------------------
 
@@ -309,6 +382,7 @@ class TerminalApp:
         if expense is None:
             print("Cancelled. Nothing was saved.")
             return
+        expense = start_tracking(expense, date.today())
         self._save(lambda: add_expense(self.csv_path, expense),
                    f"Added {_describe(expense)}.")
 

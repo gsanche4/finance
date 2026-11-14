@@ -1,10 +1,11 @@
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.payment_frequency import PaymentFrequency
 from budget_planner.domain.schedule import (
     first_occurrence_on_or_after,
+    last_occurrence_on_or_before,
     occurrences_between,
 )
 
@@ -252,3 +253,103 @@ class TestOneTimeExpense(unittest.TestCase):
         )
 
         self.assertEqual(len(occurrences), 1)
+
+
+def _all_occurrence_dates_up_to(expense, day):
+    """Every due date up to `day`, found the slow obvious way."""
+    dates = []
+    number = 0
+    while True:
+        if expense.frequency.repeats:
+            due = expense.start_date + expense.frequency.step * number
+        else:
+            due = expense.start_date if number == 0 else None
+        if due is None or due > day or (expense.end_date and due > expense.end_date):
+            return dates
+        dates.append(due)
+        number += 1
+
+
+class TestLastOccurrenceOnOrBefore(unittest.TestCase):
+    def last(self, expense, day):
+        occurrence = last_occurrence_on_or_before(expense, day)
+        return occurrence.due_date if occurrence else None
+
+    def test_on_a_due_day_it_is_that_day(self):
+        expense = _create_expense(start_date=date(2026, 10, 7))
+
+        self.assertEqual(self.last(expense, date(2026, 11, 7)), date(2026, 11, 7))
+
+    def test_between_due_days_it_is_the_earlier_one(self):
+        expense = _create_expense(start_date=date(2026, 10, 7))
+
+        self.assertEqual(self.last(expense, date(2026, 11, 13)), date(2026, 11, 7))
+
+    def test_before_the_expense_starts_there_is_none(self):
+        expense = _create_expense(start_date=date(2026, 10, 7))
+
+        self.assertIsNone(self.last(expense, date(2026, 10, 6)))
+
+    def test_after_the_expense_ended_it_is_the_final_occurrence(self):
+        expense = _create_expense(
+            start_date=date(2026, 1, 7), end_date=date(2026, 3, 20)
+        )
+
+        self.assertEqual(self.last(expense, date(2026, 11, 13)), date(2026, 3, 7))
+
+    def test_a_bill_on_the_31st_uses_the_last_day_of_a_short_month(self):
+        expense = _create_expense(start_date=date(2026, 1, 31))
+
+        self.assertEqual(self.last(expense, date(2026, 2, 27)), date(2026, 1, 31))
+        self.assertEqual(self.last(expense, date(2026, 2, 28)), date(2026, 2, 28))
+        self.assertEqual(self.last(expense, date(2026, 3, 30)), date(2026, 2, 28))
+        self.assertEqual(self.last(expense, date(2026, 3, 31)), date(2026, 3, 31))
+
+    def test_weekly_daily_and_yearly(self):
+        weekly = _create_expense(start_date=date(2026, 10, 1), frequency=PaymentFrequency.WEEKLY)
+        daily = _create_expense(start_date=date(2026, 10, 1), frequency=PaymentFrequency.DAILY)
+        yearly = _create_expense(start_date=date(2024, 2, 29), frequency=PaymentFrequency.YEARLY)
+
+        self.assertEqual(self.last(weekly, date(2026, 10, 21)), date(2026, 10, 15))
+        self.assertEqual(self.last(daily, date(2026, 10, 21)), date(2026, 10, 21))
+        self.assertEqual(self.last(yearly, date(2027, 6, 1)), date(2027, 2, 28))
+        self.assertEqual(self.last(yearly, date(2028, 6, 1)), date(2028, 2, 29))
+
+    def test_a_one_time_expense_has_its_one_occurrence_once_it_has_passed(self):
+        bill = _create_expense(start_date=date(2026, 11, 10), frequency=PaymentFrequency.ONCE)
+
+        self.assertIsNone(self.last(bill, date(2026, 11, 9)))
+        self.assertEqual(self.last(bill, date(2026, 11, 10)), date(2026, 11, 10))
+        self.assertEqual(self.last(bill, date(2027, 1, 1)), date(2026, 11, 10))
+
+    def test_the_result_holds_the_expense(self):
+        expense = _create_expense(start_date=date(2026, 10, 7))
+
+        self.assertIs(last_occurrence_on_or_before(expense, date(2026, 11, 13)).expense, expense)
+
+    def test_it_matches_listing_every_due_date_and_taking_the_last(self):
+        mismatches = []
+        starts = [date(2024, 2, 29), date(2026, 1, 31), date(2026, 5, 31), date(2025, 12, 31), date(2026, 6, 15)]
+        for frequency in PaymentFrequency:
+            for start in starts:
+                for end in (None, start + timedelta(days=200)):
+                    expense = _create_expense(start_date=start, end_date=end, frequency=frequency)
+                    for offset in range(-3, 500, 19):
+                        day = start + timedelta(days=offset)
+                        dates = _all_occurrence_dates_up_to(expense, day)
+                        want = dates[-1] if dates else None
+                        got = self.last(expense, day)
+                        if got != want:
+                            mismatches.append((frequency, start, end, day, got, want))
+
+        self.assertEqual(mismatches, [])
+
+    def test_it_is_the_one_just_before_the_next_occurrence(self):
+        expense = _create_expense(start_date=date(2026, 1, 31))
+        for offset in range(0, 120, 7):
+            day = date(2026, 1, 31) + timedelta(days=offset)
+            last = last_occurrence_on_or_before(expense, day).due_date
+            following = first_occurrence_on_or_after(expense, last + timedelta(days=1))
+            with self.subTest(day=day):
+                self.assertLessEqual(last, day)
+                self.assertGreater(following.due_date, day)

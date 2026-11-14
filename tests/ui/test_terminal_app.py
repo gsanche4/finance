@@ -10,6 +10,7 @@ from uuid import UUID
 from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.money import Money
 from budget_planner.storage.card_csv import load_cards
+from budget_planner.domain.confirmation import first_unconfirmed, overdue_occurrences
 from budget_planner.storage.expense_csv import load_expenses
 from budget_planner.storage.paycheck_csv import load_paychecks
 from budget_planner.ui.expense_form import NEW_CATEGORY
@@ -680,6 +681,7 @@ class ConfirmPaidTestCase(TerminalAppTestCase):
         return f"{self.today + timedelta(days=5):%m/%d/%y}  Upcoming Monthly - misc ($20.00)"
 
     MARK_ALL = "Mark all 2 overdue bill(s) as paid"
+    TRACK = "Start tracking 1 bill(s): count everything before today as paid"
 
     def paid_through(self, expense_id: str):
         return self.expense(expense_id).paid_through
@@ -692,7 +694,7 @@ class TestConfirmPaid(ConfirmPaidTestCase):
 
         self.assertEqual(
             fake.offered["Which bill is paid?"],
-            [self.MARK_ALL, self.late_label(self.first_missed),
+            [self.TRACK, self.MARK_ALL, self.late_label(self.first_missed),
              self.upcoming_label(), "Cancel"],
         )
 
@@ -774,6 +776,179 @@ class TestConfirmPaid(ConfirmPaidTestCase):
         confirmed = self.expense(GYM)
         self.assertEqual(confirmed.merchant, "Late Weekly")
         self.assertEqual(confirmed.amount, Money.from_str("10.00"))
+
+
+class TestStartTracking(ConfirmPaidTestCase):
+    def test_it_counts_everything_before_today_as_paid_for_untracked_bills(self):
+        output = self.run_action(self.app.show_confirm_paid, self.TRACK, "Cancel")
+
+        # The monthly bill starts in 5 days, so it is tracked from its first bill.
+        self.assertEqual(
+            self.paid_through(DENTIST), self.today + timedelta(days=4)
+        )
+        self.assertIn("Now tracking 1 bill(s).", output)
+
+    def test_bills_that_were_already_tracked_are_left_alone(self):
+        before = self.paid_through(GYM)
+
+        self.run_action(self.app.show_confirm_paid, self.TRACK, "Cancel")
+
+        self.assertEqual(self.paid_through(GYM), before)
+
+    def test_the_option_is_gone_once_everything_is_tracked(self):
+        with contextlib.redirect_stdout(io.StringIO()), FakeInquirer(
+            self.TRACK, "Cancel"
+        ) as fake:
+            self.app.show_confirm_paid()
+
+        self.assertFalse(any(
+            name.startswith("Start tracking")
+            for name in fake.offered["Which bill is paid?"]
+        ))
+
+    def test_the_dashboard_stops_nagging_afterwards(self):
+        self.assertIn("aren't tracked yet", self.run_action(self.app.run, "Exit"))
+
+        self.run_action(self.app.show_confirm_paid, self.TRACK, "Cancel")
+
+        self.app.running = True        # the first run quit the app
+        self.assertNotIn("aren't tracked yet", self.run_action(self.app.run, "Exit"))
+
+
+class TestUndoPaid(ConfirmPaidTestCase):
+    def last_paid_label(self, name: str, due: date) -> str:
+        return f"{name} - misc ($10.00) - last paid {due:%m/%d/%y}"
+
+    def test_only_bills_with_a_confirmed_payment_are_offered(self):
+        with contextlib.redirect_stdout(io.StringIO()), FakeInquirer("Cancel") as fake:
+            self.app.show_undo_paid()
+
+        start = self.today - timedelta(days=20)
+        self.assertEqual(
+            fake.offered["Whose last confirmed payment do you want to undo?"],
+            [self.last_paid_label("Late Weekly", start), "Cancel"],
+        )
+
+    def test_undoing_marks_the_payment_unpaid_again(self):
+        start = self.today - timedelta(days=20)
+
+        output = self.run_action(
+            self.app.show_undo_paid, self.last_paid_label("Late Weekly", start)
+        )
+
+        self.assertEqual(self.paid_through(GYM), start - timedelta(days=1))
+        self.assertIn(f"Undid {start:%m/%d/%y}", output)
+        self.assertIn("it is unpaid again", output)
+
+    def test_after_undoing_the_bill_is_overdue_again(self):
+        start = self.today - timedelta(days=20)
+        self.run_action(self.app.show_undo_paid, self.last_paid_label("Late Weekly", start))
+
+        late = self.expense(GYM)
+
+        self.assertEqual(first_unconfirmed(late, self.today).due_date, start)
+        self.assertEqual(len(overdue_occurrences(late, self.today)), 3)
+
+    def test_a_payment_confirmed_by_mistake_can_be_taken_back(self):
+        # Pay the bill that is not due yet, then realise it was the wrong one.
+        self.run_action(self.app.show_confirm_paid, self.upcoming_label(), "Cancel")
+        due = self.today + timedelta(days=5)
+        self.assertEqual(self.paid_through(DENTIST), due)
+
+        output = self.run_action(
+            self.app.show_undo_paid,
+            f"Upcoming Monthly - misc ($20.00) - last paid {due:%m/%d/%y}",
+        )
+
+        self.assertEqual(first_unconfirmed(self.expense(DENTIST), self.today).due_date, due)
+        self.assertIn(f"Next due {due:%m/%d/%y}.", output)
+
+    def test_it_undoes_one_payment_and_then_returns_without_asking_again(self):
+        start = self.today - timedelta(days=20)
+
+        # run_action fails if a second prompt appears with no scripted answer.
+        self.run_action(
+            self.app.show_undo_paid, self.last_paid_label("Late Weekly", start)
+        )
+
+    def test_running_it_again_goes_back_one_more_payment(self):
+        start = self.today - timedelta(days=20)
+        late = self.expense(GYM)
+        self.run_action(
+            self.app.show_confirm_paid,
+            self.late_label(self.first_missed), "Cancel",
+        )
+        self.assertEqual(self.paid_through(GYM), self.first_missed)
+
+        self.run_action(
+            self.app.show_undo_paid,
+            self.last_paid_label("Late Weekly", self.first_missed),
+        )
+
+        self.assertEqual(self.paid_through(GYM), start)
+
+    def test_with_nothing_confirmed_there_is_nothing_to_undo(self):
+        self.expenses_path.write_text(
+            PAID_HEADER + f"{DENTIST},{self.today},,monthly,misc,Plain,,20.00,,\n",
+            encoding="utf-8",
+        )
+
+        output = self.run_action(self.app.show_undo_paid)
+
+        self.assertIn("There is nothing to undo.", output)
+
+    def test_cancelling_changes_nothing(self):
+        before = self.expenses_path.read_text()
+
+        self.run_action(self.app.show_undo_paid, "Cancel")
+
+        self.assertEqual(self.expenses_path.read_text(), before)
+
+    def test_a_broken_expenses_file_prints_a_message(self):
+        self.expenses_path.unlink()
+
+        output = self.run_action(self.app.show_undo_paid)
+
+        self.assertIn("Could not load expenses", output)
+
+    def test_the_menu_offers_it(self):
+        self.run_action(self.app.show_main_menu, "Undo Paid", "Cancel")
+
+
+class TestNewExpensesAreTracked(TerminalAppTestCase):
+    def test_a_new_expense_with_a_start_in_the_past_does_not_flood_you_with_overdue_bills(self):
+        today = date.today()
+        start = today - timedelta(days=20)
+
+        self.run_action(
+            self.app.add_expense,
+            "Weekly thing", "", "10.00", "health", "(no card)",
+            "weekly", str(start), "",
+        )
+
+        added = load_expenses(self.expenses_path)[-1]
+        self.assertEqual(added.paid_through, today - timedelta(days=6))
+        self.assertEqual(overdue_occurrences(added, today), [])
+        self.assertEqual(
+            first_unconfirmed(added, today).due_date, today + timedelta(days=1)
+        )
+
+    def test_a_missed_payment_on_a_new_expense_becomes_overdue_by_itself(self):
+        today = date.today()
+        self.run_action(
+            self.app.add_expense,
+            "Monthly thing", "", "10.00", "health", "(no card)",
+            "monthly", str(today + timedelta(days=1)), "",
+        )
+        added = load_expenses(self.expenses_path)[-1]
+
+        # Three days on, the bill that was due tomorrow has been missed.
+        later = today + timedelta(days=3)
+
+        self.assertEqual(
+            [o.due_date for o in overdue_occurrences(added, later)],
+            [today + timedelta(days=1)],
+        )
 
 
 class TestOverdueOnScreen(ConfirmPaidTestCase):
