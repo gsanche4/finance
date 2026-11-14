@@ -175,3 +175,70 @@ class TestHighlighting(unittest.TestCase):
 
         self.assertIn("-$5.00", row)
 
+
+
+class TestOverdueMarker(unittest.TestCase):
+    TODAY = date(2026, 11, 13)
+
+    def occurrence(self, due, merchant="Loan", paid_through=date(2026, 10, 7)):
+        expense = _create_expense(
+            merchant=merchant, amount=Money.from_str("66.99"),
+            start_date=date(2026, 10, 7), paid_through=paid_through,
+        )
+        return ExpenseOccurrence(expense=expense, due_date=due)
+
+    def lines(self, occurrences, **kwargs):
+        return expense_table(occurrences, **kwargs).splitlines()
+
+    def test_a_past_due_unconfirmed_bill_is_marked_overdue(self):
+        row = self.lines([self.occurrence(date(2026, 11, 7))], today=self.TODAY)[2]
+
+        self.assertTrue(row.endswith("  OVERDUE"))
+
+    def test_a_bill_due_today_is_not_marked(self):
+        row = self.lines([self.occurrence(self.TODAY)], today=self.TODAY)[2]
+
+        self.assertNotIn("OVERDUE", row)
+
+    def test_a_bill_due_later_is_not_marked(self):
+        row = self.lines([self.occurrence(date(2026, 12, 7))], today=self.TODAY)[2]
+
+        self.assertNotIn("OVERDUE", row)
+
+    def test_a_confirmed_bill_is_not_marked(self):
+        row = self.lines(
+            [self.occurrence(date(2026, 11, 7), paid_through=date(2026, 11, 7))],
+            today=self.TODAY,
+        )[2]
+
+        self.assertNotIn("OVERDUE", row)
+
+    def test_nothing_is_marked_when_today_is_not_given(self):
+        row = self.lines([self.occurrence(date(2026, 11, 7))])[2]
+
+        self.assertNotIn("OVERDUE", row)
+
+    def test_an_explanation_is_added_only_when_a_row_is_marked(self):
+        marked = "\n".join(self.lines([self.occurrence(date(2026, 11, 7))], today=self.TODAY))
+        clean = "\n".join(self.lines([self.occurrence(date(2026, 12, 7))], today=self.TODAY))
+
+        self.assertIn("not confirmed as paid", marked)
+        self.assertNotIn("not confirmed as paid", clean)
+
+    def test_the_marked_row_is_red_only_when_color_is_on(self):
+        late = [self.occurrence(date(2026, 11, 7))]
+
+        self.assertTrue(self.lines(late, today=self.TODAY, color=True)[2].startswith(RED))
+        self.assertNotIn("\x1b", "\n".join(self.lines(late, today=self.TODAY)))
+
+    def test_the_total_still_counts_the_overdue_bill(self):
+        text = expense_table([self.occurrence(date(2026, 11, 7))], today=self.TODAY)
+
+        self.assertTrue(text.splitlines()[-2].endswith("$66.99"))
+
+    def test_grouped_tables_mark_overdue_rows_too(self):
+        text = grouped_expense_table(
+            {"misc": [self.occurrence(date(2026, 11, 7))]}, today=self.TODAY
+        )
+
+        self.assertIn("OVERDUE", text)

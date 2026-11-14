@@ -111,5 +111,34 @@ class TestForecastTable(unittest.TestCase):
         self.assertTrue(row.startswith("11/06/26 to 11/19/26"))
 
 
+class TestOverdueRow(unittest.TestCase):
+    def forecast(self, overdue):
+        return Forecast(
+            rows=[_row(date(2026, 11, 13), date(2026, 12, 1), "1000.00", "200.00")],
+            overdue=Money.from_str(overdue),
+        )
+
+    def lines(self, overdue="50.00"):
+        return forecast_table(self.forecast(overdue), RANGE, by_check=False).splitlines()
+
+    def test_unpaid_past_bills_get_their_own_first_row(self):
+        row = self.lines()[3]
+
+        self.assertTrue(row.startswith("Overdue (unpaid)"))
+        self.assertIn("$50.00", row)
+        self.assertIn("-$50.00", row)
+
+    def test_the_total_includes_the_overdue_amount(self):
+        total = self.lines()[-2]
+
+        self.assertIn("$250.00", total)
+        self.assertIn("$750.00", total)
+
+    def test_without_overdue_bills_there_is_no_such_row(self):
+        text = "\n".join(self.lines(overdue="0.00"))
+
+        self.assertNotIn("Overdue", text)
+
+
 if __name__ == "__main__":
     unittest.main()

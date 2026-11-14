@@ -78,3 +78,32 @@ class TestOneTimeExpenseDetail(unittest.TestCase):
         self.assertIn("once", detail)
         self.assertNotIn("never", detail)
         self.assertEqual(detail.count("11/10/26"), 3)  # first, last, next
+
+
+class TestPaidThroughInTheDetail(unittest.TestCase):
+    TODAY = date(2026, 11, 13)
+
+    def detail(self, paid_through, next_due):
+        expense = _create_expense(
+            start_date=date(2026, 10, 7), paid_through=paid_through
+        )
+        return expense_detail(expense, next_due, "(no card)", self.TODAY)
+
+    def test_shows_the_last_confirmed_date(self):
+        self.assertIn("10/07/26", self.detail(date(2026, 10, 7), date(2026, 11, 7)).split("Paid through")[1])
+
+    def test_says_when_nothing_has_been_confirmed(self):
+        self.assertIn("none confirmed yet", self.detail(None, date(2026, 12, 7)))
+
+    def test_a_missed_next_due_date_is_marked_overdue(self):
+        text = self.detail(date(2026, 10, 7), date(2026, 11, 7))
+
+        self.assertIn("11/07/26  OVERDUE", text)
+
+    def test_an_upcoming_next_due_date_is_not_marked(self):
+        self.assertNotIn("OVERDUE", self.detail(date(2026, 11, 7), date(2026, 12, 7)))
+
+    def test_without_today_nothing_is_marked(self):
+        expense = _create_expense(start_date=date(2026, 10, 7), paid_through=date(2026, 10, 7))
+
+        self.assertNotIn("OVERDUE", expense_detail(expense, date(2026, 11, 7), "(no card)"))

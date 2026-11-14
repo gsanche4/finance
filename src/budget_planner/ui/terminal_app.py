@@ -1,16 +1,28 @@
 import sys
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date
 from InquirerPy import inquirer
 from budget_planner.domain.card import Card, card_label
+from budget_planner.domain.confirmation import (
+    confirm_all_overdue,
+    confirm_paid,
+    first_unconfirmed,
+    is_overdue,
+    overdue_occurrences,
+)
 from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.expense import Expense
+from budget_planner.domain.expense_occurrence import ExpenseOccurrence
 from budget_planner.domain.forecast import forecast_by_check, forecast_by_month
 from budget_planner.domain.money import Money
+from budget_planner.domain.next_occurrences import next_occurrences
 from budget_planner.domain.occurrences_in import occurrences_in
-from budget_planner.domain.pay_window import check_dates, pay_window
+from budget_planner.domain.pay_window import (
+    check_dates,
+    current_pay_window,
+    pay_window,
+)
 from budget_planner.domain.paycheck import Paycheck
-from budget_planner.domain.schedule import first_occurrence_on_or_after
 from budget_planner.domain.summary import summarize_by_category
 from budget_planner.storage.card_csv import (
     add_card,
@@ -22,6 +34,7 @@ from budget_planner.storage.expense_csv import (
     add_expense,
     delete_expense,
     load_expenses,
+    save_expenses,
     unassign_card,
     update_expense,
 )
@@ -57,6 +70,13 @@ FORECAST_CHOICES = {"By month": False, "By check": True}
 def _describe(expense: Expense) -> str:
     detail = expense.description or expense.category
     return f"{expense.merchant} - {detail} (${expense.amount:,.2f})"
+
+
+@dataclass(frozen=True)
+class _ConfirmEntry:
+    """One line of the Confirm Paid list; no occurrence means "all overdue"."""
+
+    occurrence: ExpenseOccurrence | None
 
 
 def _describe_paycheck(paycheck: Paycheck) -> str:
@@ -96,6 +116,7 @@ class TerminalApp:
     def show_main_menu(self):
         menu_actions = {
             "View Upcoming Expenses": self.show_upcoming_expenses,
+            "Confirm Paid": self.show_confirm_paid,
             "View an Expense": self.show_expense_details,
             "Category Summary": self.show_category_summary,
             "View Pay Window": self.show_pay_window,
@@ -136,11 +157,12 @@ class TerminalApp:
         expense = self._choose_expense(expenses, "Which expense?")
         if expense is None:
             return
-        occurrence = first_occurrence_on_or_after(expense, date.today())
+        today = date.today()
+        occurrence = first_unconfirmed(expense, today)
         next_due = occurrence.due_date if occurrence else None
         print()
         print(expense_detail(
-            expense, next_due, card_label(expense.card_id, cards)
+            expense, next_due, card_label(expense.card_id, cards), today
         ))
         print()
 
@@ -182,9 +204,14 @@ class TerminalApp:
         )
         if chosen is None:
             return
-        window = pay_window(chosen, paychecks, expenses)
+        today = date.today()
+        current = current_pay_window(paychecks, expenses, today)
+        if current is not None and current.date_range.start == chosen:
+            window = current
+        else:
+            window = pay_window(chosen, paychecks, expenses)
         print()
-        print(pay_window_detail(window, color=sys.stdout.isatty()))
+        print(pay_window_detail(window, color=sys.stdout.isatty(), today=today))
         print()
 
     def show_forecast(self):
@@ -201,14 +228,66 @@ class TerminalApp:
         ).execute()
         by_check = FORECAST_CHOICES[choice]
 
-        date_range = DateRange.months_from(date.today(), parse_months_ahead(text))
+        today = date.today()
+        date_range = DateRange.months_from(today, parse_months_ahead(text))
         build = forecast_by_check if by_check else forecast_by_month
-        forecast = build(expenses, paychecks, date_range)
+        forecast = build(expenses, paychecks, date_range, today)
         print()
         print(forecast_table(
             forecast, date_range, by_check, color=sys.stdout.isatty()
         ))
         print()
+
+    def show_confirm_paid(self):
+        """Confirm bills as paid, one after another, until you cancel."""
+        while True:
+            expenses = self._load_expenses()
+            if expenses is None:
+                return
+            today = date.today()
+            due = next_occurrences(expenses, today)
+            if not due:
+                print("There is nothing to confirm.")
+                return
+            overdue_count = sum(
+                len(overdue_occurrences(e, today)) for e in expenses
+            )
+            entries = [_ConfirmEntry(None)] if overdue_count else []
+            entries += [_ConfirmEntry(occurrence) for occurrence in due]
+
+            def describe(entry: _ConfirmEntry) -> str:
+                if entry.occurrence is None:
+                    return f"Mark all {overdue_count} overdue bill(s) as paid"
+                occurrence = entry.occurrence
+                late = "  OVERDUE" if is_overdue(occurrence, today) else ""
+                return (
+                    f"{occurrence.due_date:%m/%d/%y}  "
+                    f"{_describe(occurrence.expense)}{late}"
+                )
+
+            chosen = choose_one("Which bill is paid?", entries, describe)
+            if chosen is None:
+                return
+            if chosen.occurrence is None:
+                updated = [confirm_all_overdue(e, today) for e in expenses]
+                self._save(
+                    lambda: save_expenses(self.csv_path, updated),
+                    f"Marked {overdue_count} overdue bill(s) as paid.",
+                )
+                continue
+
+            expense = chosen.occurrence.expense
+            paid = confirm_paid(expense, today)
+            following = first_unconfirmed(paid, today)
+            after = (
+                f" Next due {following.due_date:%m/%d/%y}."
+                if following else " No more due dates."
+            )
+            self._save(
+                lambda: update_expense(self.csv_path, paid),
+                f"Confirmed {_describe(expense)} paid for "
+                f"{chosen.occurrence.due_date:%m/%d/%y}.{after}",
+            )
 
     # --- managing expenses -------------------------------------------
 

@@ -174,5 +174,59 @@ class TestHighlighting(unittest.TestCase):
         self.assertNotIn(RED, text)
 
 
+class TestOverdueOnTheDashboard(unittest.TestCase):
+    def setUp(self):
+        self.late = _create_expense(
+            merchant="NJCLASS", category="loan", amount=Money.from_str("66.99"),
+            start_date=date(2026, 10, 7), paid_through=date(2026, 10, 7),
+        )
+
+    def test_the_heading_counts_overdue_bills(self):
+        text = dashboard([self.late], TODAY)
+
+        self.assertIn("Upcoming expenses (1 overdue)", text)
+
+    def test_the_overdue_bill_is_listed_with_its_missed_date_and_a_marker(self):
+        row = next(l for l in dashboard([self.late], TODAY).splitlines() if "NJCLASS" in l)
+
+        self.assertIn("11/07/26", row)
+        self.assertTrue(row.endswith("OVERDUE"))
+
+    def test_it_is_listed_before_bills_that_are_not_late(self):
+        upcoming = _create_expense(merchant="Phone Co", start_date=date(2026, 1, 15))
+
+        text = dashboard([upcoming, self.late], TODAY)
+
+        self.assertLess(text.index("NJCLASS"), text.index("Phone Co"))
+
+    def test_without_overdue_bills_the_heading_has_no_count(self):
+        text = dashboard(_expenses(), TODAY)
+
+        self.assertIn("Upcoming expenses\n", text)
+        self.assertNotIn("overdue", text)
+
+    def test_the_pay_window_carries_an_overdue_bill_from_before_the_window(self):
+        paychecks = [_paycheck(date(2026, 11, 10)), _paycheck(date(2026, 11, 24))]
+
+        text = dashboard([self.late], TODAY, paychecks)
+
+        self.assertIn("(Expenses include $66.99 overdue from before this window.)", text)
+        self.assertRegex(text, r"Expenses\s+\$66\.99")
+
+    def test_an_overdue_bill_inside_the_window_is_counted_once_without_a_note(self):
+        paychecks = [_paycheck(date(2026, 11, 6)), _paycheck(date(2026, 11, 20))]
+
+        text = dashboard([self.late], TODAY, paychecks)
+
+        self.assertNotIn("from before this window", text)
+        self.assertRegex(text, r"Expenses\s+\$66\.99")
+
+    def test_an_overdue_row_is_red_when_color_is_on(self):
+        row = next(l for l in dashboard([self.late], TODAY, color=True).splitlines()
+                   if "NJCLASS" in l)
+
+        self.assertTrue(row.startswith(RED))
+
+
 if __name__ == "__main__":
     unittest.main()

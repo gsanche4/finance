@@ -86,5 +86,41 @@ class TestDetail(unittest.TestCase):
         self.assertEqual(ANSI.sub("", pay_window_detail(_window())), pay_window_detail(_window()))
 
 
+class TestCarriedOverdue(unittest.TestCase):
+    TODAY = date(2026, 11, 13)
+
+    def window(self):
+        from budget_planner.domain.pay_window import current_pay_window
+        late = _create_expense(
+            merchant="NJCLASS", amount=Money.from_str("66.99"),
+            start_date=date(2026, 10, 7), paid_through=date(2026, 10, 7),
+        )
+        paychecks = [
+            Paycheck(source="Acme", check_date=date(2026, 11, 10), amount=Money.from_str("1000.00")),
+            Paycheck(source="Acme", check_date=date(2026, 11, 24), amount=Money.from_str("1.00")),
+        ]
+        return current_pay_window(paychecks, [late], self.TODAY)
+
+    def test_the_summary_says_how_much_of_the_expenses_is_overdue(self):
+        text = pay_window_summary(self.window())
+
+        self.assertIn("(Expenses include $66.99 overdue from before this window.)", text)
+
+    def test_the_summary_has_no_note_without_carried_bills(self):
+        self.assertNotIn("overdue", pay_window_summary(_window()))
+
+    def test_the_detail_lists_the_carried_bill_with_a_marker(self):
+        text = pay_window_detail(self.window(), today=self.TODAY)
+
+        row = next(l for l in text.splitlines() if "NJCLASS" in l)
+        self.assertTrue(row.endswith("OVERDUE"))
+        self.assertIn("11/07/26", row)
+
+    def test_take_home_already_has_the_overdue_bill_taken_out(self):
+        text = pay_window_summary(self.window())
+
+        self.assertRegex(text, r"Take home\s+\$933\.01")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date
+from budget_planner.domain.confirmation import overdue_occurrences
 from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.expense import Expense
 from budget_planner.domain.expense_occurrence import ExpenseOccurrence
@@ -17,6 +18,13 @@ class PayWindow:
     income: Money
     occurrences: list[ExpenseOccurrence]
     expenses_total: Money
+    # Overdue bills from before the window that were carried into it. Only
+    # the current window has any; `expenses_total` already includes them.
+    overdue: list[ExpenseOccurrence] = field(default_factory=list)
+
+    @property
+    def overdue_total(self) -> Money:
+        return sum((o.expense.amount for o in self.overdue), Money.zero())
 
     @property
     def leftover(self) -> Money:
@@ -67,12 +75,30 @@ def current_pay_window(
     """The window that contains `today`, or None if no paycheck covers it.
 
     That happens before the first paycheck, or when the newest paycheck is
-    more than a month old and the next one has not been entered yet.
+    more than a month old and the next one has not been entered yet. Overdue
+    bills from before the window are added to its expenses.
     """
     started = [d for d in check_dates(paychecks) if d <= today]
     if not started:
         return None
     window = pay_window(max(started), paychecks, expenses)
-    if window.date_range.contains(today):
-        return window
-    return None
+    if not window.date_range.contains(today):
+        return None
+
+    # Unpaid bills from before the window still have to be paid out of this
+    # pay, so they count here. Overdue bills inside the window already do.
+    carried = sorted(
+        (
+            occurrence
+            for expense in expenses
+            for occurrence in overdue_occurrences(expense, today)
+            if occurrence.due_date < window.date_range.start
+        ),
+        key=lambda occurrence: occurrence.due_date,
+    )
+    carried_total = sum((o.expense.amount for o in carried), Money.zero())
+    return replace(
+        window,
+        overdue=carried,
+        expenses_total=window.expenses_total + carried_total,
+    )

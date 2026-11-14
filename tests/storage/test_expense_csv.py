@@ -24,7 +24,8 @@ ID_1 = "11111111-1111-4111-8111-111111111111"
 ID_2 = "22222222-2222-4222-8222-222222222222"
 CARD_1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 CARD_2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-SAVED_HEADER = HEADER.strip() + ",card_id\n"
+CARD_HEADER = HEADER.strip() + ",card_id\n"          # a file from before paid_through
+SAVED_HEADER = HEADER.strip() + ",card_id,paid_through\n"  # what saving writes now
 
 
 def _row(
@@ -299,17 +300,17 @@ class TestCardIdColumn(CsvTestCase):
         self.assertIsNone(load_expenses(self.path)[0].card_id)
 
     def test_blank_card_id_means_no_card(self):
-        self.write(SAVED_HEADER + _row().rstrip("\n") + ",\n")
+        self.write(CARD_HEADER + _row().rstrip("\n") + ",\n")
 
         self.assertIsNone(load_expenses(self.path)[0].card_id)
 
     def test_card_id_is_loaded(self):
-        self.write(SAVED_HEADER + _row().rstrip("\n") + f",{CARD_1}\n")
+        self.write(CARD_HEADER + _row().rstrip("\n") + f",{CARD_1}\n")
 
         self.assertEqual(load_expenses(self.path)[0].card_id, UUID(CARD_1))
 
     def test_malformed_card_id_reports_the_line_and_column(self):
-        self.write(SAVED_HEADER + _row().rstrip("\n") + ",not-a-uuid\n")
+        self.write(CARD_HEADER + _row().rstrip("\n") + ",not-a-uuid\n")
 
         with self.assertRaises(ExpenseCsvError) as context:
             load_expenses(self.path)
@@ -339,7 +340,7 @@ class TestUnassignCard(CsvTestCase):
     def setUp(self):
         super().setUp()
         self.write(
-            SAVED_HEADER
+            CARD_HEADER
             + _row(id=ID_1).rstrip("\n") + f",{CARD_1}\n"
             + _row(id=ID_2).rstrip("\n") + f",{CARD_2}\n"
         )
@@ -369,3 +370,38 @@ class TestUnassignCard(CsvTestCase):
 
         self.assertEqual(load_expenses(self.path)[0].merchant, "Phone Co")
 
+
+class TestPaidThroughColumn(CsvTestCase):
+    def test_a_file_without_the_column_loads_with_nothing_confirmed(self):
+        self.write(CARD_HEADER + _row().rstrip("\n") + ",\n")
+
+        self.assertIsNone(load_expenses(self.path)[0].paid_through)
+
+    def test_the_date_is_loaded(self):
+        self.write(SAVED_HEADER + _row().rstrip("\n") + ",," + "2026-10-07\n")
+
+        self.assertEqual(load_expenses(self.path)[0].paid_through, date(2026, 10, 7))
+
+    def test_a_bad_date_reports_the_line_and_column(self):
+        self.write(SAVED_HEADER + _row().rstrip("\n") + ",,soon\n")
+
+        with self.assertRaises(ExpenseCsvError) as context:
+            load_expenses(self.path)
+
+        self.assertIn("line 2", str(context.exception))
+        self.assertIn("paid_through", str(context.exception))
+
+    def test_the_date_survives_a_save_and_load(self):
+        save_expenses(self.path, [_create_expense(paid_through=date(2026, 10, 7))])
+
+        self.assertEqual(load_expenses(self.path)[0].paid_through, date(2026, 10, 7))
+
+    def test_nothing_confirmed_is_written_blank(self):
+        self.assertEqual(expense_to_row(_create_expense())["paid_through"], "")
+
+    def test_the_first_save_adds_the_column_to_an_older_file(self):
+        self.write(CARD_HEADER + _row().rstrip("\n") + ",\n")
+
+        add_expense(self.path, _create_expense())
+
+        self.assertTrue(self.read().startswith(SAVED_HEADER))

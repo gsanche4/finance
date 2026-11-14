@@ -227,5 +227,75 @@ class TestCurrentPayWindow(unittest.TestCase):
         self.assertEqual(window.expenses_total, Money.from_str("25.00"))
 
 
+def _weekly(start: date, amount: str, paid_through: date | None):
+    return _create_expense(
+        start_date=start, frequency=PaymentFrequency.WEEKLY,
+        amount=Money.from_str(amount), paid_through=paid_through,
+        merchant="Weekly",
+    )
+
+
+class TestOverdueInTheCurrentWindow(unittest.TestCase):
+    """The window runs 11/6 to 11/19; today is 11/13."""
+
+    TODAY = date(2026, 11, 13)
+
+    def setUp(self):
+        self.paychecks = [_paycheck(NOV_6, "1000.00"), _paycheck(NOV_20)]
+        # Due 10/23, 10/30 (before the window), 11/6 and 11/13 (inside it), 11/20.
+        # Nothing confirmed after 10/16.
+        self.weekly = _weekly(date(2026, 10, 2), "10.00", date(2026, 10, 16))
+
+    def current(self, expenses):
+        return current_pay_window(self.paychecks, expenses, self.TODAY)
+
+    def test_overdue_bills_from_before_the_window_are_carried_into_it(self):
+        window = self.current([self.weekly])
+
+        self.assertEqual(
+            [o.due_date for o in window.overdue], [date(2026, 10, 23), date(2026, 10, 30)]
+        )
+        self.assertEqual(window.overdue_total, Money.from_str("20.00"))
+
+    def test_the_carried_amount_is_part_of_the_expenses_and_leftover(self):
+        window = self.current([self.weekly])
+
+        # 2 carried + 11/6 and 11/13 inside the window (11/13 is due today).
+        self.assertEqual(window.expenses_total, Money.from_str("40.00"))
+        self.assertEqual(window.leftover, Money.from_str("960.00"))
+
+    def test_overdue_bills_inside_the_window_are_not_counted_twice(self):
+        window = self.current([self.weekly])
+
+        self.assertEqual(
+            [o.due_date for o in window.occurrences], [date(2026, 11, 6), date(2026, 11, 13)]
+        )
+        self.assertNotIn(date(2026, 11, 6), [o.due_date for o in window.overdue])
+
+    def test_bills_confirmed_as_paid_are_not_carried(self):
+        paid_up = _weekly(date(2026, 10, 2), "10.00", date(2026, 10, 30))
+
+        window = self.current([paid_up])
+
+        self.assertEqual(window.overdue, [])
+
+    def test_with_nothing_confirmed_nothing_is_carried(self):
+        untracked = _weekly(date(2026, 10, 2), "10.00", None)
+
+        self.assertEqual(self.current([untracked]).overdue, [])
+
+    def test_a_window_looked_up_by_check_date_carries_nothing(self):
+        window = pay_window(NOV_6, self.paychecks, [self.weekly])
+
+        self.assertEqual(window.overdue, [])
+        self.assertEqual(window.expenses_total, Money.from_str("20.00"))
+
+    def test_without_any_overdue_bills_the_window_is_unchanged(self):
+        window = self.current([_bill(date(2026, 11, 8), "25.00")])
+
+        self.assertEqual(window.overdue, [])
+        self.assertEqual(window.expenses_total, Money.from_str("25.00"))
+
+
 if __name__ == "__main__":
     unittest.main()

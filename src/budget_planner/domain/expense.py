@@ -16,6 +16,10 @@ class Expense:
     amount: Money
     id: UUID = field(default_factory=uuid4)
     card_id: UUID | None = None
+    # The last due date confirmed as paid. Blank means nothing is overdue:
+    # the expense is treated as up to date as of today. A date before
+    # start_date means "nothing paid yet, keep track" (for a bill already past due).
+    paid_through: date | None = None
 
     def __post_init__(self):
         if self.end_date is not None and self.end_date < self.start_date:

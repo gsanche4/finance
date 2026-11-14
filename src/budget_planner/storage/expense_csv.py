@@ -16,13 +16,13 @@ from budget_planner.storage.csv_io import (
 )
 from budget_planner.storage.entity_list import added, removed, replaced
 
-# card_id is optional when reading, so files from before cards existed still
-# load. It is always written, so the first save upgrades an old file.
+# card_id and paid_through are optional when reading, so older files still
+# load. They are always written, so the first save upgrades an old file.
 REQUIRED_COLUMNS = (
     "id", "start_date", "end_date", "frequency",
     "category", "merchant", "description", "amount",
 )
-EXPENSE_COLUMNS = REQUIRED_COLUMNS + ("card_id",)
+EXPENSE_COLUMNS = REQUIRED_COLUMNS + ("card_id", "paid_through")
 
 ExpenseCsvError = CsvDataError
 
@@ -48,6 +48,7 @@ def parse_expense_row(row: dict) -> Expense:
         description=cell(row, "description") or None,
         amount=parse_field(row, "amount", Money.from_str),
         card_id=parse_field(row, "card_id", _parse_optional_uuid),
+        paid_through=parse_field(row, "paid_through", parse_optional_date),
     )
 
 
@@ -83,6 +84,9 @@ def expense_to_row(expense: Expense) -> dict[str, str]:
         "description": expense.description or "",
         "amount": format(expense.amount, "f"),
         "card_id": str(expense.card_id) if expense.card_id else "",
+        "paid_through": (
+            expense.paid_through.isoformat() if expense.paid_through else ""
+        ),
     }
 
 

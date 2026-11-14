@@ -287,5 +287,76 @@ class TestForecastByCheck(unittest.TestCase):
         self.assertEqual(forecast.total_net, Money.from_str("2000.00"))
 
 
+def _late_weekly():
+    """Weekly $10, due 10/23, 10/30, 11/6, 11/13, 11/20 ...; paid through 10/16."""
+    return _create_expense(
+        start_date=date(2026, 10, 2), frequency=PaymentFrequency.WEEKLY,
+        amount=Money.from_str("10.00"), paid_through=date(2026, 10, 16),
+    )
+
+
+class TestForecastOverdue(unittest.TestCase):
+    TODAY = date(2026, 11, 13)
+
+    def test_by_month_adds_the_unpaid_past_bills_as_a_separate_amount(self):
+        forecast = forecast_by_month(
+            [_late_weekly()], [], DateRange(self.TODAY, date(2026, 12, 1)), self.TODAY
+        )
+
+        # Overdue: 10/23, 10/30, 11/6 (before today). Rows: 11/13 and 11/20, 11/27.
+        self.assertEqual(forecast.overdue, Money.from_str("30.00"))
+        self.assertEqual(forecast.rows[0].expenses, Money.from_str("30.00"))
+
+    def test_the_totals_include_the_overdue_amount(self):
+        forecast = forecast_by_month(
+            [_late_weekly()], [_paycheck(date(2026, 11, 20), "100.00")],
+            DateRange(self.TODAY, date(2026, 12, 1)), self.TODAY,
+        )
+
+        self.assertEqual(forecast.total_expenses, Money.from_str("60.00"))
+        self.assertEqual(forecast.total_net, Money.from_str("40.00"))
+
+    def test_without_today_there_is_no_overdue_amount(self):
+        forecast = forecast_by_month(
+            [_late_weekly()], [], DateRange(self.TODAY, date(2026, 12, 1))
+        )
+
+        self.assertEqual(forecast.overdue, Money.zero())
+
+    def test_nothing_confirmed_means_no_overdue_amount(self):
+        untracked = _create_expense(
+            start_date=date(2026, 10, 2), frequency=PaymentFrequency.WEEKLY,
+        )
+
+        forecast = forecast_by_month(
+            [untracked], [], DateRange(self.TODAY, date(2026, 12, 1)), self.TODAY
+        )
+
+        self.assertEqual(forecast.overdue, Money.zero())
+
+    def test_by_check_does_not_count_overdue_bills_a_window_already_covers(self):
+        paychecks = [_paycheck(date(2026, 11, 6)), _paycheck(date(2026, 11, 20))]
+
+        forecast = forecast_by_check(
+            [_late_weekly()], paychecks,
+            DateRange(self.TODAY, date(2026, 11, 20)), self.TODAY,
+        )
+
+        # The window 11/6-11/19 holds the overdue 11/6; only 10/23 and 10/30 are outside.
+        self.assertEqual(forecast.overdue, Money.from_str("20.00"))
+
+    def test_by_check_rows_are_unchanged_by_the_overdue_amount(self):
+        paychecks = [_paycheck(date(2026, 11, 6)), _paycheck(date(2026, 11, 20))]
+
+        with_today = forecast_by_check(
+            [_late_weekly()], paychecks, DateRange(self.TODAY, date(2026, 11, 20)), self.TODAY
+        )
+        without = forecast_by_check(
+            [_late_weekly()], paychecks, DateRange(self.TODAY, date(2026, 11, 20))
+        )
+
+        self.assertEqual(with_today.rows, without.rows)
+
+
 if __name__ == "__main__":
     unittest.main()

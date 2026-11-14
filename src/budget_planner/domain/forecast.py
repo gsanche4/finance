@@ -1,4 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
+from budget_planner.domain.confirmation import overdue_occurrences
 from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.expense import Expense
 from budget_planner.domain.money import Money
@@ -24,6 +26,9 @@ class ForecastRow:
 @dataclass(frozen=True)
 class Forecast:
     rows: list[ForecastRow]
+    # Unpaid bills from before the forecast that no row covers. They are
+    # still owed, so the totals include them.
+    overdue: Money = field(default_factory=Money.zero)
 
     @property
     def total_income(self) -> Money:
@@ -31,7 +36,8 @@ class Forecast:
 
     @property
     def total_expenses(self) -> Money:
-        return sum((row.expenses for row in self.rows), Money.zero())
+        rows_total = sum((row.expenses for row in self.rows), Money.zero())
+        return rows_total + self.overdue
 
     @property
     def total_net(self) -> Money:
@@ -54,32 +60,53 @@ def _row_for(
     return ForecastRow(date_range=date_range, income=income, expenses=spent)
 
 
+def _overdue_outside(
+    expenses: list[Expense],
+    ranges: list[DateRange],
+    today: date | None
+) -> Money:
+    """Overdue bills that no row's period already counts."""
+    if today is None:
+        return Money.zero()
+    total = Money.zero()
+    for expense in expenses:
+        for occurrence in overdue_occurrences(expense, today):
+            if not any(r.contains(occurrence.due_date) for r in ranges):
+                total = total + occurrence.expense.amount
+    return total
+
+
 def forecast_by_month(
     expenses: list[Expense],
     paychecks: list[Paycheck],
-    date_range: DateRange
+    date_range: DateRange,
+    today: date | None = None
 ) -> Forecast:
     """One row per calendar month in the range.
 
     The first and last months are partial when the range starts or ends
-    inside them. Income counts only paychecks that have been entered.
+    inside them. Income counts only paychecks that have been entered. Pass
+    `today` to include unpaid overdue bills as a separate amount.
     """
-    return Forecast(rows=[
-        _row_for(piece, expenses, paychecks)
-        for piece in date_range.calendar_months()
-    ])
+    pieces = date_range.calendar_months()
+    return Forecast(
+        rows=[_row_for(piece, expenses, paychecks) for piece in pieces],
+        overdue=_overdue_outside(expenses, pieces, today),
+    )
 
 
 def forecast_by_check(
     expenses: list[Expense],
     paychecks: list[Paycheck],
-    date_range: DateRange
+    date_range: DateRange,
+    today: date | None = None
 ) -> Forecast:
     """One row per pay window that overlaps the range.
 
     Windows are whole, never cut at the range's edges, so each row is the
     real income and bills of one pay period. Only entered paychecks start
-    windows, so periods beyond your last paycheck do not appear.
+    windows, so periods beyond your last paycheck do not appear. Pass
+    `today` to include unpaid overdue bills as a separate amount.
     """
     if date_range.days == 0:
         return Forecast(rows=[])
@@ -97,4 +124,7 @@ def forecast_by_check(
                 income=window.income,
                 expenses=window.expenses_total,
             ))
-    return Forecast(rows=rows)
+    return Forecast(
+        rows=rows,
+        overdue=_overdue_outside(expenses, [r.date_range for r in rows], today),
+    )

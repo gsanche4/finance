@@ -88,3 +88,36 @@ class TestNextOccurrences(unittest.TestCase):
         occurrences = next_occurrences([weekly], TODAY)
 
         self.assertEqual(occurrences[0].due_date, date(2026, 10, 22))
+
+
+class TestUnconfirmedBills(unittest.TestCase):
+    def test_a_missed_payment_is_listed_first_even_though_it_has_passed(self):
+        missed = _create_expense(
+            merchant="Missed", start_date=date(2026, 10, 7),
+            paid_through=date(2026, 10, 7),
+        )
+        upcoming = _create_expense(merchant="Upcoming", start_date=date(2026, 9, 25))
+
+        occurrences = next_occurrences([upcoming, missed], date(2026, 11, 13))
+
+        self.assertEqual(
+            [(o.expense.merchant, o.due_date) for o in occurrences],
+            [("Missed", date(2026, 11, 7)), ("Upcoming", date(2026, 11, 25))],
+        )
+
+    def test_a_fully_paid_expense_is_left_out(self):
+        done = _create_expense(
+            start_date=date(2026, 1, 7), end_date=date(2026, 3, 7),
+            paid_through=date(2026, 3, 7),
+        )
+
+        self.assertEqual(next_occurrences([done], TODAY), [])
+
+    def test_a_bill_paid_ahead_shows_the_one_after(self):
+        ahead = _create_expense(
+            start_date=date(2026, 1, 25), paid_through=date(2026, 10, 25),
+        )
+
+        occurrence = next_occurrences([ahead], TODAY)[0]
+
+        self.assertEqual(occurrence.due_date, date(2026, 11, 25))

@@ -33,6 +33,6 @@ def view_expenses(
             key=lambda o: card_label(o.expense.card_id, cards),
         )
     else:
-        print(expense_table(occurrences))
+        print(expense_table(occurrences, today=today))
         return
-    print(grouped_expense_table(groups))
+    print(grouped_expense_table(groups, today=today))

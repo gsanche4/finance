@@ -85,7 +85,7 @@ class TestEditingAnExpense(unittest.TestCase):
             end_date=date(2027, 1, 1), description="Phone bill",
         )
 
-        with FakeInquirer(*[KEEP] * 8):
+        with FakeInquirer(*[KEEP] * 9):
             edited = prompt_for_expense(["health", "utility"], [travel], existing)
 
         self.assertEqual(edited.id, existing.id)
@@ -99,7 +99,7 @@ class TestEditingAnExpense(unittest.TestCase):
     def test_changing_one_field_leaves_the_others(self):
         existing = _create_expense()
 
-        with FakeInquirer(KEEP, KEEP, "99.99", KEEP, KEEP, KEEP, KEEP):
+        with FakeInquirer(KEEP, KEEP, "99.99", KEEP, KEEP, KEEP, KEEP, KEEP):
             edited = prompt_for_expense(["Utility"], [], existing)
 
         self.assertEqual(edited.amount, Money.from_str("99.99"))
@@ -138,6 +138,56 @@ class TestFieldsAreCheckedAsTheyAreTyped(unittest.TestCase):
         self.assertTrue(_rejects(self.fake, END, "2026-11-05"))
         self.assertFalse(_rejects(self.fake, END, "2026-11-04"))
         self.assertFalse(_rejects(self.fake, END, "soon"))
+
+
+class TestPaidThroughPrompt(unittest.TestCase):
+    PAID = "Paid through (last due date you paid, YYYY-MM-DD; blank if none confirmed):"
+
+    def edit(self, paid_through_answer, existing=None):
+        existing = existing or _create_expense(paid_through=date(2026, 10, 7))
+        with FakeInquirer(*[KEEP] * 7, paid_through_answer) as fake:
+            edited = prompt_for_expense(["Utility"], [], existing)
+        return edited, fake
+
+    def test_it_is_asked_when_editing(self):
+        _, fake = self.edit(KEEP)
+
+        self.assertIn(self.PAID, fake.messages)
+
+    def test_it_is_not_asked_for_a_new_expense(self):
+        with FakeInquirer(
+            "Gym", "", "29.99", NEW_CATEGORY, "fitness", "monthly", "2026-11-05", ""
+        ) as fake:
+            expense = prompt_for_expense(["health"], [])
+
+        self.assertNotIn(self.PAID, fake.messages)
+        self.assertIsNone(expense.paid_through)
+
+    def test_pressing_enter_keeps_the_saved_date(self):
+        edited, _ = self.edit(KEEP)
+
+        self.assertEqual(edited.paid_through, date(2026, 10, 7))
+
+    def test_a_new_date_replaces_it(self):
+        edited, _ = self.edit("2026-11-07")
+
+        self.assertEqual(edited.paid_through, date(2026, 11, 7))
+
+    def test_blank_clears_it(self):
+        edited, _ = self.edit("")
+
+        self.assertIsNone(edited.paid_through)
+
+    def test_the_prompt_refuses_a_bad_date_and_accepts_blank(self):
+        _, fake = self.edit(KEEP)
+        validator = fake.validators[self.PAID]
+
+        validator.validate(Document(""))
+        validator.validate(Document("2026-11-07"))
+        for text in ["soon", "2026-13-01", "11/07/2026"]:
+            with self.subTest(text=text):
+                with self.assertRaises(ValidationError):
+                    validator.validate(Document(text))
 
 
 if __name__ == "__main__":

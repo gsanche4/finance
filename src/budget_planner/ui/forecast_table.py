@@ -46,6 +46,11 @@ def forecast_table(
         f"{'Expenses':>{AMOUNT_WIDTH}} {'Net':>{AMOUNT_WIDTH}}",
         "-" * TABLE_WIDTH,
     ]
+    if forecast.overdue.amount > 0:
+        lines.append(_line(
+            "Overdue (unpaid)", Money.zero(), forecast.overdue,
+            Money.zero() - forecast.overdue, color,
+        ))
     for row in forecast.rows:
         lines.append(_line(
             range_label(row.date_range), row.income, row.expenses, row.net, color

@@ -1,5 +1,6 @@
 from datetime import date
 
+from budget_planner.domain.confirmation import is_overdue
 from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.expense import Expense
 from budget_planner.domain.next_occurrences import next_occurrences
@@ -54,12 +55,19 @@ def dashboard(
     window = current_pay_window(paychecks, expenses, today)
     title = f"Budget dashboard - {today:%A, %B} {today.day}, {today.year}"
 
+    upcoming = next_occurrences(expenses, today)
+    overdue_count = sum(1 for o in upcoming if is_overdue(o, today))
+    heading = "Upcoming expenses"
+    if overdue_count:
+        heading += f" ({overdue_count} overdue)"
+
     sections = [
         f"{title}\n{'=' * len(title)}",
-        "Upcoming expenses\n" + expense_table(
-            next_occurrences(expenses, today),
+        f"{heading}\n" + expense_table(
+            upcoming,
             highlight=window.date_range if window else None,
             color=color,
+            today=today,
         ),
         category_summary_table(
             summarize_by_category(occurrences_in(expenses, this_month)),

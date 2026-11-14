@@ -1,3 +1,5 @@
+from datetime import date
+
 from budget_planner.domain.money import Money
 from budget_planner.domain.pay_window import PayWindow
 from budget_planner.ui.expense_table import RED, RESET, expense_table
@@ -21,18 +23,32 @@ def pay_window_summary(window: PayWindow, color: bool = False) -> str:
         f"Pay window: {range_label(window.date_range)} "
         f"({window.date_range.days} days)"
     )
-    return "\n".join([
+    lines = [
         title,
         _line("Income", window.income),
         _line("Expenses", window.expenses_total),
         _line("Take home", window.leftover, red_if_negative=color),
-    ])
+    ]
+    if window.overdue:
+        lines.append(
+            f"  (Expenses include {dollars(window.overdue_total)} overdue "
+            "from before this window.)"
+        )
+    return "\n".join(lines)
 
 
-def pay_window_detail(window: PayWindow, color: bool = False) -> str:
-    """The summary followed by every expense due in the window."""
+def pay_window_detail(
+    window: PayWindow, color: bool = False, today: date | None = None
+) -> str:
+    """The summary followed by every expense due in the window.
+
+    Overdue bills carried in from before the window are listed too, first.
+    """
+    rows = sorted(
+        window.overdue + window.occurrences, key=lambda o: o.due_date
+    )
     return (
         pay_window_summary(window, color)
         + "\n\n"
-        + expense_table(window.occurrences)
+        + expense_table(rows, color=color, today=today)
     )

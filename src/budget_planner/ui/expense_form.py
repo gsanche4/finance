@@ -34,6 +34,7 @@ def _blank_row() -> dict[str, str]:
         "description": "",
         "amount": "",
         "card_id": "",
+        "paid_through": "",
     }
 
 
@@ -72,7 +73,10 @@ def _ask_card(cards: list[Card], current_id: str) -> str:
 
 
 def _ask_fields(
-    row: dict[str, str], categories: list[str], cards: list[Card]
+    row: dict[str, str],
+    categories: list[str],
+    cards: list[Card],
+    editing: bool
 ) -> dict[str, str]:
     """Prompt for every field, showing the current value as the default.
 
@@ -107,6 +111,15 @@ def _ask_fields(
         default=row["end_date"],
         validate=validator(_end_date_check(answers["start_date"])),
     ).execute()
+    if editing:
+        answers["paid_through"] = inquirer.text(
+            message=(
+                "Paid through (last due date you paid, YYYY-MM-DD; "
+                "blank if none confirmed):"
+            ),
+            default=row["paid_through"],
+            validate=validator(parse_optional_date),
+        ).execute()
     return answers
 
 
@@ -122,7 +135,7 @@ def prompt_for_expense(
     """
     row = expense_to_row(existing) if existing else _blank_row()
     while True:
-        row = _ask_fields(row, categories, cards)
+        row = _ask_fields(row, categories, cards, editing=existing is not None)
         try:
             return parse_expense_row(row)
         except ValueError as error:

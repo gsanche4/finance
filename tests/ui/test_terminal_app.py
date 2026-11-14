@@ -3,6 +3,7 @@ import io
 import tempfile
 import unittest
 from datetime import date, timedelta
+from dateutil.relativedelta import relativedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -19,6 +20,7 @@ from tests.ui.helpers import KEEP, FakeInquirer
 EXPENSES_HEADER = (
     "id,start_date,end_date,frequency,category,merchant,description,amount,card_id\n"
 )
+PAID_HEADER = EXPENSES_HEADER.rstrip("\n") + ",paid_through\n"
 PHONE = "11111111-1111-4111-8111-111111111111"
 DENTIST = "22222222-2222-4222-8222-222222222222"
 GYM = "33333333-3333-4333-8333-333333333333"
@@ -140,7 +142,7 @@ class TestEditExpense(TerminalAppTestCase):
     def test_changing_the_amount_keeps_everything_else(self):
         output = self.run_action(
             self.app.edit_expense,
-            PHONE_NAME, KEEP, KEEP, "40.00", KEEP, KEEP, KEEP, KEEP, KEEP,
+            PHONE_NAME, KEEP, KEEP, "40.00", KEEP, KEEP, KEEP, KEEP, KEEP, KEEP,
         )
 
         edited = self.expense(PHONE)
@@ -154,7 +156,7 @@ class TestEditExpense(TerminalAppTestCase):
         self.run_action(
             self.app.edit_expense,
             PHONE_NAME, KEEP, KEEP, KEEP, KEEP, "Travel card",
-            KEEP, KEEP, KEEP,
+            KEEP, KEEP, KEEP, KEEP,
         )
 
         self.assertEqual(self.expense(PHONE).card_id, UUID(TRAVEL))
@@ -162,7 +164,7 @@ class TestEditExpense(TerminalAppTestCase):
     def test_the_card_can_be_removed(self):
         self.run_action(
             self.app.edit_expense,
-            PHONE_NAME, KEEP, KEEP, KEEP, KEEP, "(no card)", KEEP, KEEP, KEEP,
+            PHONE_NAME, KEEP, KEEP, KEEP, KEEP, "(no card)", KEEP, KEEP, KEEP, KEEP,
         )
 
         self.assertIsNone(self.expense(PHONE).card_id)
@@ -170,7 +172,7 @@ class TestEditExpense(TerminalAppTestCase):
     def test_the_position_in_the_file_is_kept(self):
         self.run_action(
             self.app.edit_expense,
-            DENTIST_NAME, KEEP, KEEP, "60.00", KEEP, KEEP, KEEP, KEEP, KEEP,
+            DENTIST_NAME, KEEP, KEEP, "60.00", KEEP, KEEP, KEEP, KEEP, KEEP, KEEP,
         )
 
         merchants = [e.merchant for e in load_expenses(self.expenses_path)]
@@ -652,6 +654,203 @@ class TestManageIncome(TerminalAppTestCase):
         offered = fake.offered["Which paycheck do you want to edit?"]
         self.assertEqual(offered[0], self.acme_check(PAY_B))
         self.assertEqual(offered[-1], "Cancel")
+
+
+class ConfirmPaidTestCase(TerminalAppTestCase):
+    """A weekly bill with two missed payments, and a bill that is not yet due."""
+
+    def setUp(self):
+        super().setUp()
+        self.today = date.today()
+        start = self.today - timedelta(days=20)
+        self.expenses_path.write_text(
+            PAID_HEADER
+            + f"{GYM},{start},,weekly,misc,Late Weekly,,10.00,,{start}\n"
+            + f"{DENTIST},{self.today + timedelta(days=5)},,monthly,misc,"
+              "Upcoming Monthly,,20.00,,\n",
+            encoding="utf-8",
+        )
+        self.first_missed = self.today - timedelta(days=13)
+        self.second_missed = self.today - timedelta(days=6)
+
+    def late_label(self, due: date) -> str:
+        return f"{due:%m/%d/%y}  Late Weekly - misc ($10.00)  OVERDUE"
+
+    def upcoming_label(self) -> str:
+        return f"{self.today + timedelta(days=5):%m/%d/%y}  Upcoming Monthly - misc ($20.00)"
+
+    MARK_ALL = "Mark all 2 overdue bill(s) as paid"
+
+    def paid_through(self, expense_id: str):
+        return self.expense(expense_id).paid_through
+
+
+class TestConfirmPaid(ConfirmPaidTestCase):
+    def test_the_list_offers_mark_all_then_each_bill_soonest_first(self):
+        with contextlib.redirect_stdout(io.StringIO()), FakeInquirer("Cancel") as fake:
+            self.app.show_confirm_paid()
+
+        self.assertEqual(
+            fake.offered["Which bill is paid?"],
+            [self.MARK_ALL, self.late_label(self.first_missed),
+             self.upcoming_label(), "Cancel"],
+        )
+
+    def test_confirming_the_oldest_missed_bill_marks_it_paid(self):
+        output = self.run_action(
+            self.app.show_confirm_paid, self.late_label(self.first_missed), "Cancel"
+        )
+
+        self.assertEqual(self.paid_through(GYM), self.first_missed)
+        self.assertIn("Confirmed Late Weekly - misc ($10.00)", output)
+        self.assertIn(f"Next due {self.second_missed:%m/%d/%y}.", output)
+
+    def test_the_next_missed_bill_can_be_confirmed_right_after(self):
+        output = self.run_action(
+            self.app.show_confirm_paid,
+            self.late_label(self.first_missed),
+            self.late_label(self.second_missed),
+            "Cancel",
+        )
+
+        self.assertEqual(self.paid_through(GYM), self.second_missed)
+        self.assertIn(f"Next due {self.today + timedelta(days=1):%m/%d/%y}.", output)
+
+    def test_mark_all_confirms_every_missed_bill_but_not_the_upcoming_one(self):
+        output = self.run_action(self.app.show_confirm_paid, self.MARK_ALL, "Cancel")
+
+        self.assertEqual(self.paid_through(GYM), self.second_missed)
+        self.assertIsNone(self.paid_through(DENTIST))
+        self.assertIn("Marked 2 overdue bill(s) as paid.", output)
+
+    def test_after_mark_all_the_option_is_gone(self):
+        with contextlib.redirect_stdout(io.StringIO()), FakeInquirer(
+            self.MARK_ALL, "Cancel"
+        ) as fake:
+            self.app.show_confirm_paid()
+
+        self.assertFalse(any(
+            name.startswith("Mark all") for name in fake.offered["Which bill is paid?"]
+        ))
+
+    def test_a_bill_that_is_not_due_yet_can_be_paid_ahead(self):
+        output = self.run_action(
+            self.app.show_confirm_paid, self.upcoming_label(), "Cancel"
+        )
+
+        due = self.today + timedelta(days=5)
+        self.assertEqual(self.paid_through(DENTIST), due)
+        self.assertIn(f"Next due {due + relativedelta(months=1):%m/%d/%y}.", output)
+
+    def test_cancelling_straight_away_changes_nothing(self):
+        before = self.expenses_path.read_text()
+
+        self.run_action(self.app.show_confirm_paid, "Cancel")
+
+        self.assertEqual(self.expenses_path.read_text(), before)
+
+    def test_with_no_expenses_there_is_nothing_to_confirm(self):
+        self.expenses_path.write_text(PAID_HEADER, encoding="utf-8")
+
+        output = self.run_action(self.app.show_confirm_paid)
+
+        self.assertIn("There is nothing to confirm.", output)
+
+    def test_a_broken_expenses_file_prints_a_message(self):
+        self.expenses_path.unlink()
+
+        output = self.run_action(self.app.show_confirm_paid)
+
+        self.assertIn("Could not load expenses", output)
+
+    def test_the_menu_offers_it(self):
+        self.run_action(self.app.show_main_menu, "Confirm Paid", "Cancel")
+
+    def test_other_fields_of_the_expense_are_untouched(self):
+        self.run_action(
+            self.app.show_confirm_paid, self.late_label(self.first_missed), "Cancel"
+        )
+
+        confirmed = self.expense(GYM)
+        self.assertEqual(confirmed.merchant, "Late Weekly")
+        self.assertEqual(confirmed.amount, Money.from_str("10.00"))
+
+
+class TestOverdueOnScreen(ConfirmPaidTestCase):
+    def test_the_dashboard_counts_and_marks_the_overdue_bill(self):
+        output = self.run_action(self.app.run, "Exit")
+
+        self.assertIn("Upcoming expenses (1 overdue)", output)
+        row = next(l for l in output.splitlines() if "Late Weekly" in l)
+        self.assertTrue(row.endswith("OVERDUE"))
+        self.assertIn(f"{self.first_missed:%m/%d/%y}", row)
+
+    def test_after_confirming_everything_the_dashboard_has_no_overdue(self):
+        self.run_action(self.app.show_confirm_paid, self.MARK_ALL, "Cancel")
+
+        output = self.run_action(self.app.run, "Exit")
+
+        self.assertNotIn("overdue", output)
+
+    def test_the_expense_detail_shows_paid_through_and_the_missed_date(self):
+        output = self.run_action(
+            self.app.show_expense_details, "Late Weekly - misc ($10.00)"
+        )
+
+        self.assertRegex(output, r"Paid through:\s+\d\d/\d\d/\d\d")
+        self.assertIn(f"{self.first_missed:%m/%d/%y}  OVERDUE", output)
+
+    def test_editing_an_expense_can_set_what_has_been_paid_through(self):
+        self.run_action(
+            self.app.edit_expense,
+            "Late Weekly - misc ($10.00)",
+            KEEP, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP,
+            str(self.second_missed),
+        )
+
+        self.assertEqual(self.paid_through(GYM), self.second_missed)
+
+
+class TestOverdueInPayWindow(TerminalAppTestCase):
+    """A weekly bill, unpaid since before the current pay window began."""
+
+    def setUp(self):
+        super().setUp()
+        today = date.today()
+        start = today - timedelta(days=17)
+        self.expenses_path.write_text(
+            PAID_HEADER
+            + f"{GYM},{start},,weekly,misc,Late Weekly,,10.00,,{start - timedelta(days=1)}\n",
+            encoding="utf-8",
+        )
+        self.window_label = f"{today - timedelta(days=3):%m/%d/%y} - income $1,200.00"
+
+    def test_the_window_adds_the_bills_missed_before_it_started(self):
+        output = self.run_action(self.app.show_pay_window, self.window_label)
+
+        # Due 17 and 10 days ago (carried), 3 days ago and in 4 days (inside).
+        self.assertRegex(output, r"Expenses\s+\$40\.00")
+        self.assertRegex(output, r"Take home\s+\$1,160\.00")
+        self.assertIn("(Expenses include $20.00 overdue from before this window.)", output)
+
+    def test_the_carried_bills_are_listed_and_marked(self):
+        output = self.run_action(self.app.show_pay_window, self.window_label)
+
+        late_rows = [l for l in output.splitlines() if "Late Weekly" in l]
+        self.assertEqual(len(late_rows), 4)
+        self.assertGreaterEqual(sum(l.endswith("OVERDUE") for l in late_rows), 2)
+
+    def test_the_dashboard_shows_the_same_numbers(self):
+        output = self.run_action(self.app.run, "Exit")
+
+        self.assertRegex(output, r"Expenses\s+\$40\.00")
+        self.assertIn("overdue from before this window", output)
+
+    def test_the_forecast_lists_the_overdue_bills_it_would_otherwise_miss(self):
+        output = self.run_action(self.app.show_forecast, "1", "By month")
+
+        # Overdue and not inside any month row: the 17-, 10- and 3-day-old bills.
+        self.assertIn("Overdue (unpaid)", output)
 
 
 class TestMenusAndLoadErrors(TerminalAppTestCase):
