@@ -56,9 +56,7 @@ from budget_planner.web.formatting import titled
 from budget_planner.web.icons import (
     MAX_ICON_BYTES,
     check_upload,
-    delete_icon,
     is_icon_name,
-    save_icon,
 )
 from budget_planner.web.messages import add_message
 from budget_planner.web.security import safe_next
@@ -160,25 +158,6 @@ def _read_upload():
     return data, kind, problem
 
 
-def _give_merchant_icon(expense_id: UUID, data, kind, remove: bool) -> None:
-    """After an expense is saved: set or clear the picture of its merchant.
-
-    The picture belongs to the merchant, so every expense of it shows it.
-    """
-    if data is None and not remove:
-        return
-    merchant_id = _find(_expenses(), expense_id).merchant_id
-    merchant = next(m for m in _merchants() if m.id == merchant_id)
-    if data is not None:
-        icon = save_icon(_config("ICONS_DIR"), data, kind)
-    elif merchant.icon is not None:
-        icon = None
-    else:
-        return
-    _write_merchants(update_merchant, replace(merchant, icon=icon))
-    delete_icon(_config("ICONS_DIR"), merchant.icon)
-
-
 def _describe(expense: Expense) -> str:
     return expense.merchant + (f" ({expense.description})" if expense.description else "")
 
@@ -216,6 +195,7 @@ def register_pages(app: Flask) -> None:
         view = expenses_view(
             _expenses(), _cards(), _today(), grouping,
             only_untracked=request.args.get("filter") == "untracked",
+            finished=request.args.get("finished") == "1",
         )
         cards = _cards()
         return render_template(
@@ -255,15 +235,11 @@ def register_pages(app: Flask) -> None:
             return _form_page(None, blank_form_values(), {})
 
         expense, errors, values = check_form(request.form, _cards())
-        data, kind, problem = _read_upload()
-        if problem:
-            errors = {**errors, "icon_file": problem}
         if expense is None or errors:
             return _form_page(None, values, errors, status=400)
         # A new bill is watched from today: it is not flagged for the past.
         expense = start_tracking(expense, _today())
         _write(add_expense, expense)
-        _give_merchant_icon(expense.id, data, kind, remove=False)
         add_message(f"Added {_describe(expense)}.")
         return redirect(url_for("expenses"))
 
@@ -274,16 +250,10 @@ def register_pages(app: Flask) -> None:
             return _form_page(expense, form_values_for(expense), {})
 
         updated, errors, values = check_form(request.form, _cards(), expense_id)
-        data, kind, problem = _read_upload()
-        if problem:
-            errors = {**errors, "icon_file": problem}
         if updated is None or errors:
             return _form_page(expense, values, errors, status=400)
         updated = keep_hidden_fields(updated, expense)
         _write(update_expense, updated)
-        _give_merchant_icon(
-            expense_id, data, kind, remove=bool(request.form.get("remove_icon"))
-        )
         add_message(f"Saved {_describe(updated)}.")
         return redirect(url_for("expenses"))
 

@@ -1,20 +1,20 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, manage_tabs %}
+{% from "macros.html" import csrf, icon, manage_tabs, name_cell %}
 {% block title %}Merchants · Budget{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>Manage</h1>
 </div>
 {{ manage_tabs('merchants') }}
-<p class="subtle hint">A merchant's picture shows on every expense paid to it. Type a new name on an expense to create a merchant.</p>
 
 {% if not rows %}
   <section class="card"><p class="empty" id="merchants-empty">No merchants yet. They appear when you add an expense.</p></section>
 {% else %}
-<section class="card list-card">
+<section class="card list-card" data-csrf="{{ csrf_token() }}">
   <table class="data" id="merchants-table">
     <thead>
       <tr>
+        <th scope="col" class="icon-cell"><span class="sr-only">Picture</span></th>
         <th scope="col">Merchant</th>
         <th scope="col" class="num">Expenses</th>
         <th scope="col"><span class="sr-only">Actions</span></th>
@@ -23,10 +23,17 @@
     <tbody>
       {% for row in rows %}
         <tr class="merchant-row">
-          <td><div class="merchant">{{ icon(row.merchant) }}<span>{{ row.merchant.name }}</span></div></td>
+          <td class="icon-cell">
+            <button type="button" class="icon-edit" data-icon-edit
+                    data-action="{{ url_for('merchant_icon', merchant_id=row.merchant.id) }}"
+                    data-name="{{ row.merchant.name }}" data-has-icon="{{ '1' if row.merchant.icon else '' }}"
+                    aria-label="Change the picture of {{ row.merchant.name }}">
+              {{ icon(row.merchant) }}<span class="icon-edit-label" aria-hidden="true">Edit</span>
+            </button>
+          </td>
+          {{ name_cell(url_for('merchant_rename', merchant_id=row.merchant.id), row.merchant.name, row.merchant.name, 'Merchant') }}
           <td class="num">{{ row.count }}</td>
           <td class="actions-cell">
-            <a class="btn btn-plain" href="{{ url_for('merchant_edit', merchant_id=row.merchant.id) }}">Edit</a>
             <a class="row-delete" href="{{ url_for('merchant_delete', merchant_id=row.merchant.id) }}" data-action="delete-merchant"
                aria-label="Delete {{ row.merchant.name }}">Delete</a>
           </td>
@@ -35,5 +42,22 @@
     </tbody>
   </table>
 </section>
+
+<dialog id="icon-dialog" aria-labelledby="icon-dialog-title">
+  <form method="post" action="" id="icon-form" enctype="multipart/form-data">
+    {{ csrf() }}
+    <h2 id="icon-dialog-title">Picture for <span id="icon-dialog-name"></span></h2>
+    <input id="icon-file" name="icon_file" type="file" accept="image/png,image/jpeg,image/gif,image/webp"
+           aria-describedby="icon-note">
+    <p id="icon-note" class="note">PNG, JPEG, GIF or WebP, up to 256 KB. Shown on every expense of this merchant.</p>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary" id="icon-save" disabled>Save</button>
+      <button type="submit" class="btn btn-danger" id="icon-remove" name="remove_icon" value="1">Remove picture</button>
+      <button type="button" class="btn btn-plain" id="icon-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<script src="{{ url_for('static', filename='icon-dialog.js') }}" defer></script>
+<script src="{{ url_for('static', filename='rename.js') }}" defer></script>
 {% endif %}
 {% endblock %}

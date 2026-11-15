@@ -126,6 +126,19 @@ inherit colour on overdue/in-window rows. `.chip` is a pill filter (0.9rem, 1px 
 `.chip.active` = accent fill. Chips live in `.toolbar` (flex-wrap, 8px gap, `.sep` divider).
 
 ### Inputs (forms)
+**One look for every control.** A single `:where(input, select, textarea)` rule at the top of
+`style.css` gives every text, date and number box, and every drop-down, the same fill,
+border, radius and padding (hover darkens the border, focus shows the accent ring; the
+select has a drawn arrow, files a styled "Choose file" button). Pages only set a *width*.
+Never leave a browser-default control anywhere (the Forecast filters were the last ones);
+`color-scheme: light dark` keeps date pickers and scrollbars in the theme. The compact
+in-table version is `.cell-input`. Raw `<input>`/`<select>` need no class to look right.
+
+**Tick boxes** are drawn by the page (`appearance: none`: 18px, 5px radius, accent fill with
+a check when ticked), never the browser's. Use plain `<input type="checkbox">`.
+
+**The `hidden` attribute always wins** (`[hidden] { display: none !important }`), so
+`el.hidden = true` is safe on any element, including buttons.
 Use the `field` / `select_field` macros: label (0.9rem, 600) above a full-width control
 (`8px 10px` padding, 8px radius, 1px border, `--bg` fill), then a `.note` line that shows the
 help text or `<strong>Problem:</strong>` plus the message. Errors: `.has-error` turns the
@@ -135,6 +148,12 @@ amounts `inputmode="decimal"`. Never ask for or store a card number (nicknames o
 **Drift:** the same input style is written three times (`.field`, `.bulk-field`,
 `.cell-input`, differing only in padding/radius). **Rule:** one rule for a "control" and
 modifiers for compact (cell) size.
+
+### Page headings: no descriptions
+A page is its `h1` (or the Manage tabs) and its content. **Do not add explanatory paragraphs
+under a heading**: the UI has to speak for itself with clear labels, buttons and empty-state
+text. Short notes belong beside a field that needs one (`.note`) or in an error. The
+exceptions are text that reports data (the dashboard's date, carried-over note).
 
 ### Cards
 `.card`: `--surface`, 1px `--border`, 10px radius, 16px padding (12px phone), `overflow-x:
@@ -168,6 +187,23 @@ row separators, uppercase 0.8rem `--subtle` header, `tfoot` bold. Numbers: class
   message under the cell). Columns have fixed widths via `col-*` classes on `<th>`, except
   Description, which takes the remainder, so grouped tables line up. New draft rows use
   `.draft-row`. Keep the icon link as the no-JS fallback.
+- **Rename in place (Categories, Cards, Merchants):** the name is a `td.name-cell`
+  (`macros.html` `name_cell`, `static/rename.js`): click, type, Enter or click away saves,
+  Escape cancels, a refused name shows `.cell-error` under the input. The server endpoint is
+  POST-only and answers plain text (`400` + the problem, or `200`); the page then reloads with
+  a notice. **There is never a separate "edit" page or form just to change a name.** Only
+  delete (which must ask where to move things) has its own page.
+- **Merchant picture:** the picture is a button (`.icon-edit`) in its own first column. Hover
+  or keyboard focus greys it and shows "Edit"; a click opens the page's single `<dialog>`
+  (`static/icon-dialog.js`): choose a file, Save, "Remove picture" (only when there is one),
+  Cancel (Escape and a click outside also close it). Pictures are edited only here, never
+  from an expense (expenses just show their merchant's picture).
+- **Finished expenses:** an expense with no bill left to pay (ended, and every bill confirmed
+  or never tracked) is not in the Expenses list. A two-way switch at the left of the toolbar,
+  `Active | Finished (N)` (always visible, chips, the open side `.active`), changes the list:
+  Finished shows only those. A state that hides records must be a visible switch with a count,
+  never a hidden toggle. Anything still owed, even on an ended expense, stays in Active
+  and overdue.
 - **Row actions:** checkbox column `.select-cell` + toolbar "Change / Delete selected";
   no per-row Delete column. Row-level destructive links use `.row-delete`.
 - **Pivot (Forecast):** `.pivot-row` is clickable (`tabindex=0`, Enter/Space, `aria-expanded`),
@@ -211,8 +247,11 @@ label, and tables of checkboxes have a "select all".
 - No hardcoded hex/`rgb()`/`rgba()` in CSS or templates: add a token. (Only the four
   `rgba(127,127,127,…)`/`60,160,90` fallbacks above violate this today.)
 - No new font sizes, radii or breakpoints outside the lists above.
-- No shadows, modals, gradients or z-index; use a separate confirm page.
+- No shadows, gradients or z-index. The only modal is the merchant picture `<dialog>`; every
+  other confirmation (delete) is a separate page.
 - No per-period allowance or other features the owner has ruled out; no card-number fields.
+- Don't use a browser-default control, or a separate form page just to rename something.
+- Don't put a descriptive paragraph under a page heading.
 - Don't use a class that has no CSS (`btn-plain`, `actions-stack`, `icon-field`,
   `expense-row`, `select-all`, `extra` are such today: either style them or remove them
   so a class always means something).

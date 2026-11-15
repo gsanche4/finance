@@ -1,17 +1,16 @@
 {% extends "base.html" %}
-{% from "macros.html" import add_row, add_form, manage_tabs %}
+{% from "macros.html" import add_row, add_form, manage_tabs, name_cell %}
 {% block title %}Categories · Budget{% endblock %}
 {% block content %}
 <h1>Manage</h1>
 {{ manage_tabs('categories') }}
-<p class="subtle hint">A category groups expenses. Typing a new one on an expense creates it too.</p>
 
 <div class="toolbar" aria-label="Options">
   <button type="button" class="btn btn-primary" id="add-row-button" data-add-row="draft-row">+ Add category</button>
 </div>
 {{ add_form('add-category-form', url_for('categories')) }}
 
-<section class="card list-card" id="add-row-root">
+<section class="card list-card" id="add-row-root" data-csrf="{{ csrf_token() }}">
   <table class="data" id="categories-table">
     <thead>
       <tr>
@@ -24,10 +23,9 @@
       {{ add_row('add-category-form', 'name', 'Category', values, errors) }}
       {% for row in rows %}
         <tr>
-          <td>{{ row.name|titled }}</td>
+          {{ name_cell(url_for('category_rename', name=row.name), row.name, row.name|titled, 'Category') }}
           <td class="num">{{ row.count }}</td>
           <td class="actions-cell">
-            <a class="btn btn-plain" href="{{ url_for('category_rename', name=row.name) }}">Rename</a>
             <a class="row-delete" href="{{ url_for('category_delete', name=row.name) }}" data-action="delete-category"
                aria-label="Delete {{ row.name|titled }}">Delete</a>
           </td>
@@ -38,4 +36,5 @@
   <p class="empty" id="categories-empty"{% if rows or errors %} hidden{% endif %}>No categories yet. Use Add category.</p>
 </section>
 <script src="{{ url_for('static', filename='add-row.js') }}" defer></script>
+<script src="{{ url_for('static', filename='rename.js') }}" defer></script>
 {% endblock %}

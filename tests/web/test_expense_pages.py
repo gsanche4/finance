@@ -67,7 +67,7 @@ class TestExpensesPage(WebTestCase):
         paid_forms = [f for f in forms_of(self.html) if f["action"].endswith("/paid")]
 
         self.assertEqual(len(paid_forms), 4)
-        self.assertIn(f'class="icon-link" title="Edit all details and the icon"', self.html)
+        self.assertIn(f'class="icon-link" title="Edit all details"', self.html)
 
     def test_the_paid_button_comes_back_to_this_same_page(self):
         _, html = self.get_page("/expenses?group=category")
@@ -125,7 +125,7 @@ class TestExpensesPage(WebTestCase):
             encoding="utf-8",
         )
 
-        _, html = self.get_page("/expenses")
+        _, html = self.get_page("/expenses?finished=1")
 
         self.assertIn("ended", html)
         self.assertEqual([f for f in forms_of(html) if f["action"].endswith("/paid")], [])

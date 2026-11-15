@@ -1,4 +1,4 @@
-"""The Merchants pages: list, rename and picture, delete (moving expenses)."""
+"""The Merchants pages: list, rename in the table, picture dialog, delete (moving expenses)."""
 
 from dataclasses import replace
 from uuid import UUID
@@ -24,6 +24,9 @@ from budget_planner.web.pages import (
 )
 
 
+TEXT = {"Content-Type": "text/plain; charset=utf-8"}
+
+
 def _find_merchant(merchant_id: UUID):
     for merchant in _merchants():
         if merchant.id == merchant_id:
@@ -37,38 +40,36 @@ def register_merchant_pages(app: Flask) -> None:
         rows = merchant_rows(_merchants(), _expenses())
         return render_template("merchants.html", rows=rows)
 
-    @app.route("/merchants/<uuid:merchant_id>", methods=["GET", "POST"])
-    def merchant_edit(merchant_id):
+    @app.post("/merchants/<uuid:merchant_id>")
+    def merchant_rename(merchant_id):
+        """Rename from the table: answers with the problem, or nothing when it worked."""
         merchant = _find_merchant(merchant_id)
-        count = sum(1 for e in _expenses() if e.merchant_id == merchant_id)
-        if request.method == "GET":
-            return render_template(
-                "merchant_form.html", merchant=merchant, count=count,
-                values={"name": merchant.name}, errors={},
-            )
-
         name, problem = check_merchant_name(
-            request.form.get("name", ""), _merchants(), merchant_id
+            request.form.get("value", ""), _merchants(), merchant_id
         )
-        errors = {"name": problem} if problem else {}
-        data, kind, upload_problem = _read_upload()
-        if upload_problem:
-            errors["icon_file"] = upload_problem
-        if errors:
-            return render_template(
-                "merchant_form.html", merchant=merchant, count=count,
-                values={"name": request.form.get("name", "")}, errors=errors,
-            ), 400
+        if problem:
+            return problem, 400, TEXT
+        _write_merchants(update_merchant, replace(merchant, name=name))
+        add_message(f"Renamed {merchant.name} to {name}.")
+        return "", 200, TEXT
 
-        icon = merchant.icon
+    @app.post("/merchants/<uuid:merchant_id>/icon")
+    def merchant_icon(merchant_id):
+        """The picture dialog: a new picture, or the remove button."""
+        merchant = _find_merchant(merchant_id)
+        data, kind, problem = _read_upload()
+        if problem:
+            add_message(f"Picture not changed: {problem}.", error=True)
+            return redirect(url_for("merchants"))
         if data is not None:
             icon = save_icon(_config("ICONS_DIR"), data, kind)
-        elif request.form.get("remove_icon"):
+        elif request.form.get("remove_icon") and merchant.icon is not None:
             icon = None
-        _write_merchants(update_merchant, replace(merchant, name=name, icon=icon))
-        if icon != merchant.icon:
-            delete_icon(_config("ICONS_DIR"), merchant.icon)
-        add_message(f"Saved {name}.")
+        else:
+            return redirect(url_for("merchants"))
+        _write_merchants(update_merchant, replace(merchant, icon=icon))
+        delete_icon(_config("ICONS_DIR"), merchant.icon)
+        add_message(f"Picture {'changed' if icon else 'removed'} for {merchant.name}.")
         return redirect(url_for("merchants"))
 
     @app.route("/merchants/<uuid:merchant_id>/delete", methods=["GET", "POST"])

@@ -336,9 +336,6 @@ class TestTableMarkup(WebTestCase):
 
         self.assertEqual(len(boxes), 4)
 
-    def test_the_page_tells_you_cells_can_be_clicked(self):
-        self.assertIn("Click any cell to edit it", visible_text(self.html))
-
 
 class TestBulkPages(WebTestCase):
     def setUp(self):

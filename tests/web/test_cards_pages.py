@@ -75,10 +75,11 @@ class TestCardsPage(CardsTestCase):
         self.assertEqual([r["cells"][:2] for r in rows[1:] if "draft-row" not in r["class"]], [["Home Card", "0"], ["Travel Card", "1"]])
         self.assertIn('href="/cards"', html)
 
-    def test_it_warns_never_to_type_a_card_number(self):
+    def test_the_only_thing_it_ever_asks_for_is_a_nickname(self):
         _, html = self.get_page("/cards")
 
-        self.assertIn("Never type a card number", visible_text(html))
+        names = re.findall(r'<input[^>]*name="([^"]+)"', html)
+        self.assertEqual([n for n in names if n != "csrf_token"], ["nickname"])
 
     def test_it_says_when_there_are_no_cards(self):
         self.cards_path.write_text("id,nickname\n", encoding="utf-8")
@@ -124,34 +125,58 @@ class TestCardsPage(CardsTestCase):
 
 
 class TestRenameCard(CardsTestCase):
-    def test_the_form_opens_with_the_current_nickname(self):
-        _, html = self.get_page(f"/cards/{TRAVEL}")
+    def rename(self, card_id, nickname):
+        """What the table does when a name is edited: POST the new text as `value`."""
+        return self.post(f"/cards/{card_id}", {"value": nickname})
 
-        self.assertIn('value="Travel card"', html)
+    def test_each_name_in_the_table_is_ready_to_be_renamed_in_place(self):
+        _, html = self.get_page("/cards")
+
+        self.assertIn(f'data-url="/cards/{TRAVEL}"', html)
+        self.assertIn('class="cell name-cell"', html)
+
+    def test_there_is_no_separate_rename_page(self):
+        self.assertEqual(self.get_page(f"/cards/{TRAVEL}")[0].status_code, 405)
 
     def test_renaming_keeps_the_id_and_the_expenses_that_use_it(self):
         self.post(f"/expenses/{DENTIST}/cell", {"field": "card_id", "value": TRAVEL})
 
-        self.post(f"/cards/{TRAVEL}", {"nickname": "Trip card"})
+        response, _ = self.rename(TRAVEL, "Trip card")
 
         card = next(c for c in load_cards(self.cards_path) if str(c.id) == TRAVEL)
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(card.nickname, "Trip card")
         self.assertEqual(str(self.saved(DENTIST).card_id), TRAVEL)
 
+    def test_a_rename_is_confirmed_on_the_next_page(self):
+        self.rename(TRAVEL, "Trip card")
+
+        _, html = self.get_page("/cards")
+
+        self.assertIn("Renamed card Travel card to Trip card.", visible_text(html))
+
     def test_a_nickname_another_card_has_is_refused(self):
-        response, html = self.post(f"/cards/{TRAVEL}", {"nickname": "home card"})
+        response, text = self.rename(TRAVEL, "home card")
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("already exists", html)
+        self.assertIn("already exists", text)
         self.assertEqual(self.nicknames(), ["Travel card", "Home card"])
 
-    def test_changing_only_the_case_of_its_own_name_is_fine(self):
-        response, _ = self.post(f"/cards/{TRAVEL}", {"nickname": "TRAVEL CARD"})
+    def test_a_blank_nickname_is_refused(self):
+        response, text = self.rename(TRAVEL, " ")
 
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("must not be blank", text)
+
+    def test_changing_only_the_case_of_its_own_name_is_fine(self):
+        response, _ = self.rename(TRAVEL, "TRAVEL CARD")
+
+        self.assertEqual(response.status_code, 200)
 
     def test_an_unknown_card_is_a_404(self):
-        self.assertEqual(self.get_page("/cards/99999999-9999-4999-8999-999999999999")[0].status_code, 404)
+        response, _ = self.rename("99999999-9999-4999-8999-999999999999", "x")
+
+        self.assertEqual(response.status_code, 404)
 
 
 class TestDeleteCard(CardsTestCase):

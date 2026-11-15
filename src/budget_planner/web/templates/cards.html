@@ -1,17 +1,16 @@
 {% extends "base.html" %}
-{% from "macros.html" import add_row, add_form, manage_tabs %}
+{% from "macros.html" import add_row, add_form, manage_tabs, name_cell %}
 {% block title %}Cards · Budget{% endblock %}
 {% block content %}
 <h1>Manage</h1>
 {{ manage_tabs('cards') }}
-<p class="subtle hint">A card is known by a nickname only. Never type a card number here.</p>
 
 <div class="toolbar" aria-label="Options">
   <button type="button" class="btn btn-primary" id="add-row-button" data-add-row="draft-row">+ Add card</button>
 </div>
 {{ add_form('add-card-form', url_for('cards')) }}
 
-<section class="card list-card" id="add-row-root">
+<section class="card list-card" id="add-row-root" data-csrf="{{ csrf_token() }}">
   <table class="data" id="cards-table">
     <thead>
       <tr>
@@ -24,10 +23,9 @@
       {{ add_row('add-card-form', 'nickname', 'Card', values, errors) }}
       {% for row in rows %}
         <tr>
-          <td>{{ row.card.nickname|titled }}</td>
+          {{ name_cell(url_for('card_rename', card_id=row.card.id), row.card.nickname, row.card.nickname|titled, 'Nickname') }}
           <td class="num">{{ row.count }}</td>
           <td class="actions-cell">
-            <a class="btn btn-plain" href="{{ url_for('card_edit', card_id=row.card.id) }}">Rename</a>
             <a class="row-delete" href="{{ url_for('card_delete', card_id=row.card.id) }}" data-action="delete-card"
                aria-label="Delete {{ row.card.nickname }}">Delete</a>
           </td>
@@ -38,4 +36,5 @@
   <p class="empty" id="cards-empty"{% if rows or errors %} hidden{% endif %}>No cards yet. Use Add card.</p>
 </section>
 <script src="{{ url_for('static', filename='add-row.js') }}" defer></script>
+<script src="{{ url_for('static', filename='rename.js') }}" defer></script>
 {% endblock %}

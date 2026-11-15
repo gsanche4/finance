@@ -13,6 +13,9 @@ from budget_planner.web.messages import add_message
 from budget_planner.web.pages import _cards, _config, _expenses, _guarded, _write_to
 
 
+TEXT = {"Content-Type": "text/plain; charset=utf-8"}
+
+
 def _find_card(card_id: UUID) -> Card:
     for card in _cards():
         if card.id == card_id:
@@ -38,24 +41,16 @@ def register_card_pages(app: Flask) -> None:
         add_message(f"Added card {nickname}.")
         return redirect(url_for("cards"))
 
-    @app.route("/cards/<uuid:card_id>", methods=["GET", "POST"])
-    def card_edit(card_id):
+    @app.post("/cards/<uuid:card_id>")
+    def card_rename(card_id):
+        """Rename from the table: answers with the problem, or nothing when it worked."""
         card = _find_card(card_id)
-        if request.method == "GET":
-            return render_template(
-                "card_form.html", card=card, values={"nickname": card.nickname}, errors={}
-            )
-        nickname, problem = check_nickname(
-            request.form.get("nickname", ""), _cards(), card_id
-        )
+        nickname, problem = check_nickname(request.form.get("value", ""), _cards(), card_id)
         if problem:
-            return render_template(
-                "card_form.html", card=card, errors={"nickname": problem},
-                values={"nickname": request.form.get("nickname", "")},
-            ), 400
+            return problem, 400, TEXT
         _write_to("CARDS_PATH", update_card, replace(card, nickname=nickname))
-        add_message(f"Saved card {nickname}.")
-        return redirect(url_for("cards"))
+        add_message(f"Renamed card {card.nickname} to {nickname}.")
+        return "", 200, TEXT
 
     @app.route("/cards/<uuid:card_id>/delete", methods=["GET", "POST"])
     def card_delete(card_id):

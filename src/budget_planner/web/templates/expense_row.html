@@ -16,7 +16,7 @@
   <td class="cell merchant-cell" data-field="merchant" data-kind="merchant" data-label="Merchant"
       data-value="{{ expense.merchant }}" data-url="{{ url_for('expense_cell', expense_id=expense.id) }}">
     <div class="merchant">
-      <a href="{{ url_for('expense_edit', expense_id=expense.id) }}" class="icon-link" title="Edit all details and the icon">{{ icon(expense) }}</a>
+      <a href="{{ url_for('expense_edit', expense_id=expense.id) }}" class="icon-link" title="Edit all details">{{ icon(expense) }}</a>
       <span class="cell-text" tabindex="0" title="Click to edit">{{ expense.merchant }}</span>
     </div>
   </td>

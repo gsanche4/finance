@@ -71,32 +71,42 @@ class TestCategoriesPage(CategoryWebTestCase):
 
 class TestRenameCategory(CategoryWebTestCase):
     def rename(self, name, new_name):
-        return self.post("/categories/rename", {"name": name, "new_name": new_name})
+        """What the table does when a name is edited: the old name in the URL, the new as `value`."""
+        return self.post("/categories/rename?name=" + quote(name), {"value": new_name})
 
-    def test_the_form_opens_with_the_current_name(self):
-        response, html = self.get_page("/categories/rename?name=health")
+    def test_each_name_in_the_table_is_ready_to_be_renamed_in_place(self):
+        _, html = self.get_page("/categories")
 
-        self.assertEqual(response.status_code, 200)
-        self.assertIn('value="health"', html)
-        self.assertIn("1 expense", visible_text(html))
+        self.assertIn('data-url="/categories/rename?name=health"', html)
+        self.assertIn('class="cell name-cell"', html)
+
+    def test_there_is_no_separate_rename_page(self):
+        self.assertEqual(self.get_page("/categories/rename?name=health")[0].status_code, 405)
 
     def test_an_unknown_category_is_a_404(self):
-        response, _ = self.get_page("/categories/rename?name=nothing")
+        response, _ = self.rename("nothing", "x")
 
         self.assertEqual(response.status_code, 404)
 
     def test_renaming_changes_every_expense_in_it(self):
         response, _ = self.rename("health", "Medical")
 
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
         self.assertIn(["Medical", "1"], self.names())
         self.assertNotIn("health", self.categories_of_expenses())
 
+    def test_a_rename_is_confirmed_on_the_next_page(self):
+        self.rename("health", "Medical")
+
+        _, html = self.get_page("/categories")
+
+        self.assertIn("Renamed health to Medical.", visible_text(html))
+
     def test_taking_another_categorys_name_is_refused_and_nothing_changes(self):
-        response, html = self.rename("health", "Fitness")
+        response, text = self.rename("health", "Fitness")
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("already exists", visible_text(html))
+        self.assertIn("already exists", text)
         self.assertIn("health", self.categories_of_expenses())
 
     def test_a_blank_name_is_refused(self):
@@ -107,12 +117,12 @@ class TestRenameCategory(CategoryWebTestCase):
     def test_a_name_with_a_slash_or_ampersand_works(self):
         self.rename("health", "Food & Drink/Other")
 
-        response, _ = self.get_page("/categories/rename?name=" + quote("Food & Drink/Other"))
+        response, _ = self.rename("Food & Drink/Other", "Meals")
         self.assertEqual(response.status_code, 200)
 
     def test_it_needs_the_secret_token(self):
         response = self.client.post(
-            "/categories/rename", data={"name": "health", "new_name": "x"}
+            "/categories/rename?name=health", data={"value": "x"}
         )
 
         self.assertEqual(response.status_code, 403)

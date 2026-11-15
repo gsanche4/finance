@@ -8,13 +8,20 @@
 </div>
 
 <div class="toolbar" aria-label="Options">
+  <a class="chip{% if not view.finished %} active{% endif %}" id="active-toggle"
+     href="{{ url_for('expenses', group=view.grouping if view.grouping != 'none' else none) }}"
+     {% if not view.finished %}aria-current="true"{% endif %}>Active</a>
+  <a class="chip{% if view.finished %} active{% endif %}" id="finished-toggle"
+     href="{{ url_for('expenses', group=view.grouping if view.grouping != 'none' else none, finished='1') }}"
+     {% if view.finished %}aria-current="true"{% endif %}>Finished ({{ view.finished_count }})</a>
+  <span class="sep"></span>
   <span class="subtle">Group by</span>
   {% for key, label in [('none', 'None'), ('category', 'Category'), ('card', 'Card')] %}
     <a class="chip{% if view.grouping == key %} active{% endif %}"
-       href="{{ url_for('expenses', group=key if key != 'none' else none, filter='untracked' if view.only_untracked else none) }}"
+       href="{{ url_for('expenses', group=key if key != 'none' else none, filter='untracked' if view.only_untracked else none, finished='1' if view.finished else none) }}"
        {% if view.grouping == key %}aria-current="true"{% endif %}>{{ label }}</a>
   {% endfor %}
-  {% if view.untracked_count %}
+  {% if view.untracked_count and not view.finished %}
     <span class="sep"></span>
     <a class="chip{% if view.only_untracked %} active{% endif %}" id="untracked-filter"
        href="{{ url_for('expenses', group=view.grouping if view.grouping != 'none' else none, filter=none if view.only_untracked else 'untracked') }}">
@@ -28,11 +35,10 @@
             formaction="{{ url_for('expenses_delete') }}">Delete selected</button>
   </form>
 </div>
-<p class="subtle hint">Click any cell to edit it; Enter saves, Escape cancels. Tick rows to change or delete several at once.</p>
 
 {% if not view.groups %}
   <section class="card"><p class="empty" id="expenses-empty">
-    {% if view.only_untracked %}Every bill is tracked.{% elif view.total_count == 0 %}No expenses yet. Add your first one.{% else %}Nothing to show.{% endif %}
+    {% if view.only_untracked %}Every bill is tracked.{% elif view.finished %}No finished expenses.{% elif view.total_count == 0 %}No expenses yet. Add your first one.{% else %}Nothing to show.{% endif %}
   </p></section>
 {% endif %}
 

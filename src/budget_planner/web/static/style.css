@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark;
   --bg: #f6f7f9;
   --surface: #ffffff;
   --text: #1c2430;
@@ -13,6 +14,7 @@
   --ok: #1a7f37;
   --ok-bg: #e6f6ea;
   --hover: rgba(127, 127, 127, 0.12);
+  --scrim: rgba(0, 0, 0, 0.5);
   --tint: rgba(127, 127, 127, 0.05);
   --radius-card: 10px;
   --radius-control: 8px;
@@ -39,6 +41,40 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }   /* so a class's `display` cannot undo the hidden attribute */
+
+/* Every text box, date box and drop-down looks the same; a page only sets its width. */
+:where(input:not([type=checkbox], [type=radio], [type=hidden], [type=file]), select, textarea) {
+  font: inherit; padding: 8px 10px; border-radius: var(--radius-control);
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+:where(input, select, textarea):where(:hover:not(:disabled)) { border-color: var(--subtle); }
+select {
+  appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--subtle) 50%), linear-gradient(135deg, var(--subtle) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 55%, calc(100% - 12px) 55%;
+  background-size: 5px 5px; background-repeat: no-repeat;
+}
+input[type=file] { font: inherit; color: var(--subtle); max-width: 100%; }
+input[type=file]::file-selector-button {
+  font: inherit; font-size: 0.9rem; padding: 6px 14px; margin-right: 10px; cursor: pointer;
+  border-radius: var(--radius-control); border: 1px solid var(--border); background: var(--surface); color: var(--text);
+}
+input[type=file]::file-selector-button:hover { border-color: var(--accent); }
+
+/* Tick boxes drawn in the page's colours instead of the browser's. */
+input[type=checkbox] {
+  appearance: none; display: inline-grid; place-content: center; flex: none;
+  width: 18px; height: 18px; margin: 0; vertical-align: middle; cursor: pointer;
+  border: 1.5px solid var(--subtle); border-radius: 5px; background: var(--bg);
+}
+input[type=checkbox]:hover { border-color: var(--accent); }
+input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent); }
+input[type=checkbox]:checked::after {
+  content: ""; width: 5px; height: 9px; margin-top: -2px;
+  border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+input[type=checkbox]:disabled { opacity: 0.5; cursor: not-allowed; }
 
 body {
   margin: 0;
@@ -162,7 +198,7 @@ form.inline { display: inline; margin: 0; }
 @media (min-width: 900px) { .form-grid { grid-template-columns: 1fr 1fr; } }
 .field { margin-bottom: 8px; }
 .field label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 4px; }
-.field input, .field select,
+.field input:not([type=checkbox]), .field select { width: 100%; }
 .field.has-error input, .field.has-error select { border-color: var(--danger); }
 .error { color: var(--danger); }
 .list-card { margin-bottom: 16px; }
@@ -177,7 +213,7 @@ td.cell:focus-visible, .cell-text:focus-visible { outline: 2px solid var(--accen
 td.cell:empty::after { content: "\00a0"; }
 td.cell.num { text-align: right; }
 .cell-text { cursor: text; }
-.cell-input { width: 100%; min-width: 90px; font: inherit; padding: 4px 6px; border-radius: var(--radius-small); border: 1px solid var(--accent); background: var(--bg); color: var(--text); }
+.cell-input { width: 100%; min-width: 90px; padding: 4px 6px; border-radius: var(--radius-small); border-color: var(--accent); }
 .cell-input.invalid { border-color: var(--danger); }
 .cell-error { display: block; color: var(--danger); font-size: 0.8rem; margin-top: 2px; font-weight: 600; }
 td.cell.saving { opacity: 0.6; }
@@ -197,7 +233,7 @@ td.cell-saved { animation: saved 1.2s ease-out; }
 .row-delete:hover { text-decoration: underline; }
 .bulk-field { margin-bottom: 10px; }
 .bulk-tick { margin: 0 0 4px; font-weight: 600; }
-.bulk-field input[type=text], .bulk-field input[type=date], .bulk-field select { width: 100%; font: inherit; padding: 8px 10px; border-radius: var(--radius-control); border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.bulk-field input:not([type=checkbox]), .bulk-field select { width: 100%; }
 .bulk-field.has-error input:not([type=checkbox]), .bulk-field.has-error select { border-color: var(--danger); }
 .bulk-field .bulk-tick { display: flex; align-items: center; gap: 8px; }
 .bulk-field .bulk-tick input { width: auto; margin: 0; }
@@ -233,3 +269,16 @@ table.editable .col-actions { width: 100px; }
 .detail-line td:first-child { padding-left: 32px; }
 .detail-line.detail-income td { color: var(--subtle); }
 .draft-row .cell-input { min-width: 110px; }
+
+/* Merchant picture: hover (or focus) greys it and says "Edit"; a click opens the dialog. */
+.icon-cell { width: 48px; }
+.icon-edit { position: relative; display: inline-grid; padding: 0; border: 0; background: none; border-radius: var(--radius-control); cursor: pointer; color: var(--text); }
+.icon-edit .icon { transition: opacity 0.15s; }
+.icon-edit-label { position: absolute; inset: 0; display: grid; place-content: center; font-size: 0.8rem; font-weight: 600; opacity: 0; transition: opacity 0.15s; }
+.icon-edit:hover .icon, .icon-edit:focus-visible .icon { opacity: 0.35; }
+.icon-edit:hover .icon-edit-label, .icon-edit:focus-visible .icon-edit-label { opacity: 1; }
+.icon-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+dialog { width: min(420px, calc(100% - 32px)); padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); color: var(--text); }
+dialog::backdrop { background: var(--scrim); }
+dialog h2 { display: block; margin-bottom: 12px; }

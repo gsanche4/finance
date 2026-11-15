@@ -6,6 +6,7 @@ from dateutil.relativedelta import relativedelta
 class PaymentFrequency(Enum):
     DAILY = "daily"
     WEEKLY = "weekly"
+    BIWEEKLY = "biweekly"      # every 14 days
     MONTHLY = "monthly"
     YEARLY = "yearly"
     ONCE = "once"
@@ -35,6 +36,8 @@ class PaymentFrequency(Enum):
             return (day - start).days
         if self is PaymentFrequency.WEEKLY:
             return (day - start).days // 7
+        if self is PaymentFrequency.BIWEEKLY:
+            return (day - start).days // 14
         gap = relativedelta(day, start)
         if self is PaymentFrequency.MONTHLY:
             return gap.years * 12 + gap.months
@@ -44,6 +47,7 @@ class PaymentFrequency(Enum):
 _STEPS = {
     PaymentFrequency.DAILY: relativedelta(days=1),
     PaymentFrequency.WEEKLY: relativedelta(weeks=1),
+    PaymentFrequency.BIWEEKLY: relativedelta(weeks=2),
     PaymentFrequency.MONTHLY: relativedelta(months=1),
     PaymentFrequency.YEARLY: relativedelta(years=1),
 }

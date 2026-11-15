@@ -1,12 +1,11 @@
 import io
 from dataclasses import replace
-import re
 import unittest
 
 from budget_planner.storage.merchant_csv import load_merchants
 from budget_planner.web.icons import MAX_ICON_BYTES
 
-from tests.web.helpers import DENTIST, WebTestCase, form_values
+from tests.web.helpers import DENTIST, WebTestCase, form_values, visible_text
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 30
 JPG = b"\xff\xd8\xff\xe0" + b"0" * 30
@@ -23,7 +22,9 @@ def upload(data, name="pic.png"):
 
 class IconTestCase(WebTestCase):
     def set_icon(self, data=PNG, name="pic.png", **extra):
-        return self.post(f"/expenses/{DENTIST}", {**FORM, **upload(data, name), **extra})
+        """Send a picture from the dialog on the Merchants page, for Dentist's merchant."""
+        merchant_id = self.saved(DENTIST).merchant_id
+        return self.post(f"/merchants/{merchant_id}/icon", {**upload(data, name), **extra})
 
     def icon_files(self):
         folder = self.directory / "icons"
@@ -77,14 +78,23 @@ class TestShowingIcons(IconTestCase):
             self.client.get("/icons/11111111-1111-4111-8111-111111111111.png").status_code, 404
         )
 
-    def test_the_edit_page_offers_a_picture_field_and_shows_the_current_one(self):
+    def test_the_expense_form_has_no_picture_field(self):
         self.set_icon()
 
-        _, html = self.get_page(f"/expenses/{DENTIST}")
+        for path in (f"/expenses/{DENTIST}", "/expenses/new"):
+            _, html = self.get_page(path)
+            with self.subTest(path=path):
+                self.assertNotIn('type="file"', html)
+                self.assertNotIn("remove_icon", html)
+                self.assertNotIn("multipart", html)
 
+    def test_the_merchants_page_has_one_picture_dialog_and_a_button_on_each_picture(self):
+        _, html = self.get_page("/merchants")
+
+        self.assertEqual(html.count("<dialog"), 1)
+        self.assertEqual(html.count("data-icon-edit"), 4)
         self.assertIn('type="file"', html)
-        self.assertIn('enctype="multipart/form-data"', html)
-        self.assertIn("remove_icon", html)
+        self.assertIn('src="/static/icon-dialog.js"', html)
 
     def test_the_security_policy_still_allows_only_our_own_images(self):
         response = self.client.get("/expenses")
@@ -93,10 +103,11 @@ class TestShowingIcons(IconTestCase):
 
 
 class TestUploading(IconTestCase):
-    def test_saving_with_a_picture_stores_it_and_remembers_the_name(self):
+    def test_sending_a_picture_stores_it_and_remembers_the_name(self):
         response, _ = self.set_icon()
 
         self.assertEqual(response.status_code, 302)
+        self.assertIn("Picture changed for Dentist", visible_text(self.follow(response)))
         self.assertEqual(self.icon_files(), [self.saved(DENTIST).icon])
 
     def test_the_stored_name_is_generated_not_the_uploaded_name(self):
@@ -109,13 +120,19 @@ class TestUploading(IconTestCase):
 
         self.assertTrue(self.saved(DENTIST).icon.endswith(".jpg"))
 
-    def test_saving_without_a_picture_keeps_the_current_one(self):
+    def test_saving_the_expense_form_keeps_the_current_picture(self):
         self.set_icon()
         before = self.saved(DENTIST).icon
 
         self.post(f"/expenses/{DENTIST}", {**FORM, "amount": "51.00"})
 
         self.assertEqual(self.saved(DENTIST).icon, before)
+
+    def test_a_picture_sent_with_the_expense_form_is_ignored(self):
+        self.post(f"/expenses/{DENTIST}", {**FORM, **upload(PNG)})
+        self.post("/expenses/new", {**FORM, "merchant": "Vet", **upload(PNG)})
+
+        self.assertEqual(self.icon_files(), [])
 
     def test_a_new_picture_replaces_and_deletes_the_old_file(self):
         self.set_icon()
@@ -126,21 +143,26 @@ class TestUploading(IconTestCase):
         self.assertNotEqual(self.saved(DENTIST).icon, old)
         self.assertEqual(self.icon_files(), [self.saved(DENTIST).icon])
 
-    def test_remove_clears_the_icon_and_deletes_the_file(self):
+    def test_remove_clears_the_picture_and_deletes_the_file(self):
         self.set_icon()
+        merchant_id = self.saved(DENTIST).merchant_id
 
-        self.post(f"/expenses/{DENTIST}", {**FORM, "remove_icon": "1"})
+        response, _ = self.post(f"/merchants/{merchant_id}/icon", {"remove_icon": "1"})
 
+        self.assertIn("Picture removed for Dentist", visible_text(self.follow(response)))
         self.assertIsNone(self.saved(DENTIST).icon)
         self.assertEqual(self.icon_files(), [])
 
-    def test_a_picture_can_be_added_while_creating_an_expense(self):
-        self.post("/expenses/new", {**FORM, "merchant": "Vet", **upload(PNG)})
+    def test_sending_nothing_changes_nothing(self):
+        self.set_icon()
+        before = self.saved(DENTIST).icon
+        merchant_id = self.saved(DENTIST).merchant_id
 
-        added = next(e for e in self.load() if e.merchant == "Vet")
-        self.assertIsNotNone(added.icon)
+        self.post(f"/merchants/{merchant_id}/icon", {})
 
-    def test_the_merchant_link_survives_saving_the_edit_form(self):
+        self.assertEqual(self.saved(DENTIST).icon, before)
+
+    def test_the_merchant_link_survives_a_picture_change(self):
         link = self.saved(DENTIST).merchant_id
 
         self.set_icon()
@@ -160,7 +182,7 @@ class TestUploading(IconTestCase):
         merchant = next(m for m in load_merchants(self.merchants_path) if m.name == "Dentist")
         self.assertEqual(self.icon_files(), [merchant.icon])
 
-    def test_a_picture_set_on_one_expense_shows_on_every_expense_of_that_merchant(self):
+    def test_a_picture_shows_on_every_expense_of_that_merchant(self):
         self.post("/expenses/new", {**FORM, "merchant": "dentist", "description": "Second"})
         self.set_icon()
 
@@ -168,44 +190,40 @@ class TestUploading(IconTestCase):
 
         self.assertEqual(html.count('<img class="icon" src="/icons/'), 2)
 
-    def test_a_picture_for_a_new_merchant_creates_it_with_that_picture(self):
-        self.post("/expenses/new", {**FORM, "merchant": "Vet", **upload(PNG)})
+    def test_it_needs_the_token(self):
+        merchant_id = self.saved(DENTIST).merchant_id
 
-        vet = next(m for m in load_merchants(self.merchants_path) if m.name == "Vet")
-        self.assertEqual(self.icon_files(), [vet.icon])
+        response = self.client.post(f"/merchants/{merchant_id}/icon", data=upload(PNG))
 
-    def test_a_new_picture_replaces_the_merchants_old_one_for_everyone(self):
-        self.post("/expenses/new", {**FORM, "merchant": "dentist", "description": "Second"})
-        self.set_icon()
-        old = self.icon_files()
+        self.assertEqual(response.status_code, 403)
 
-        self.set_icon(data=JPG)
+    def test_an_unknown_merchant_is_a_404(self):
+        response, _ = self.post("/merchants/99999999-9999-4999-8999-999999999999/icon", upload(PNG))
 
-        self.assertNotEqual(self.icon_files(), old)
-        self.assertEqual(len(self.icon_files()), 1)
+        self.assertEqual(response.status_code, 404)
 
 
 class TestRefusedUploads(IconTestCase):
-    def assert_refused(self, response, html, message):
-        self.assertEqual(response.status_code, 400)
-        self.assertIn(message, html)
+    def assert_refused(self, response, message):
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(message, visible_text(self.follow(response)))
         self.assertEqual(self.icon_files(), [])
         self.assertIsNone(self.saved(DENTIST).icon)
 
     def test_a_file_that_is_not_a_picture(self):
-        response, html = self.set_icon(data=b"hello", name="a.png")
+        response, _ = self.set_icon(data=b"hello", name="a.png")
 
-        self.assert_refused(response, html, "use a PNG, JPEG, GIF or WebP")
+        self.assert_refused(response, "use a PNG, JPEG, GIF or WebP")
 
     def test_an_svg_is_refused_because_it_can_carry_scripts(self):
-        response, html = self.set_icon(data=b"<svg><script>alert(1)</script></svg>", name="a.svg")
+        response, _ = self.set_icon(data=b"<svg><script>alert(1)</script></svg>", name="a.svg")
 
-        self.assert_refused(response, html, "use a PNG, JPEG, GIF or WebP")
+        self.assert_refused(response, "use a PNG, JPEG, GIF or WebP")
 
     def test_a_picture_over_the_limit(self):
-        response, html = self.set_icon(data=PNG + b"0" * MAX_ICON_BYTES)
+        response, _ = self.set_icon(data=PNG + b"0" * MAX_ICON_BYTES)
 
-        self.assert_refused(response, html, "bigger than 256 KB")
+        self.assert_refused(response, "bigger than 256 KB")
 
     def test_a_huge_request_is_refused_outright(self):
         response, _ = self.set_icon(data=PNG + b"0" * (MAX_ICON_BYTES * 3))
@@ -213,22 +231,11 @@ class TestRefusedUploads(IconTestCase):
         self.assertEqual(response.status_code, 413)
         self.assertEqual(self.icon_files(), [])
 
-    def test_the_problem_is_shown_beside_the_picture_field(self):
-        _, html = self.set_icon(data=b"hello")
+    def test_a_refusal_is_shown_as_an_error_notice(self):
+        response, _ = self.set_icon(data=b"hello")
 
-        note = re.search(r'id="note-icon_file"[^>]*>(.*?)</p>', html, re.S).group(1)
-        self.assertIn("Problem:", note)
-
-    def test_a_refused_picture_does_not_lose_the_other_fields(self):
-        _, html = self.set_icon(data=b"hello", merchant="Dentist 2")
-
-        self.assertEqual(form_values(html)["merchant"], "Dentist 2")
-
-    def test_a_form_mistake_stores_no_picture(self):
-        response, _ = self.set_icon(amount="abc")
-
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(self.icon_files(), [])
+        html = self.follow(response)
+        self.assertIn("flash-error", html)
 
 
 if __name__ == "__main__":

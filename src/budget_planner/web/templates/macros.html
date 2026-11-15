@@ -78,3 +78,9 @@
   {% endfor %}
 </nav>
 {%- endmacro %}
+
+{# A name you rename in place: click it, type, press Enter (static/rename.js). #}
+{% macro name_cell(url, value, display, label) -%}
+<td class="cell name-cell" data-url="{{ url }}" data-value="{{ value }}" data-label="{{ label }}"
+    tabindex="0" title="Click to rename">{{ display }}</td>
+{%- endmacro %}

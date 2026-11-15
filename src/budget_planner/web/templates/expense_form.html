@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import csrf, field, select_field, post_button, icon %}
+{% from "macros.html" import csrf, field, select_field, post_button %}
 {% block title %}{% if expense %}Edit {{ expense.merchant }}{% else %}Add expense{% endif %} · Budget{% endblock %}
 {% block content %}
 <h1>{% if expense %}Edit expense{% else %}Add expense{% endif %}</h1>
@@ -11,7 +11,7 @@
 {% endif %}
 
 <section class="card">
-  <form method="post" action="{{ here() }}" id="expense-form" enctype="multipart/form-data" novalidate>
+  <form method="post" action="{{ here() }}" id="expense-form" novalidate>
     {{ csrf() }}
     <div class="form-grid">
       {{ field('merchant', 'Merchant', values, errors, list_id='merchant-options',
@@ -33,21 +33,6 @@
       {% if expense %}
         {{ field('paid_through', 'Paid through', values, errors, kind='date',
                  help='The last due date you paid. Blank means this bill is not tracked yet.') }}
-      {% endif %}
-    </div>
-    <div class="field icon-field{% if errors.get('icon_file') %} has-error{% endif %}">
-      <label for="f-icon_file">Icon (optional)</label>
-      <div class="icon-row">
-        {{ icon(expense) if expense else '' }}
-        <input id="f-icon_file" name="icon_file" type="file" accept="image/png,image/jpeg,image/gif,image/webp"
-               aria-describedby="note-icon_file">
-      </div>
-      <p id="note-icon_file" class="note">
-        {% if errors.get('icon_file') %}<span class="error"><strong>Problem:</strong> {{ errors['icon_file'] }}</span>
-        {% else %}PNG, JPEG, GIF or WebP, up to 256 KB.{% endif %}
-      </p>
-      {% if expense and expense.icon %}
-        <label class="check"><input type="checkbox" name="remove_icon" value="1"> Remove the current icon</label>
       {% endif %}
     </div>
     <div class="actions">

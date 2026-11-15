@@ -30,6 +30,11 @@ class ExpenseRow:
     tracked: bool
     card_label: str
 
+    @property
+    def finished(self) -> bool:
+        """Nothing left to pay: it has ended and every bill is confirmed (or it was never tracked)."""
+        return self.next_due is None
+
 
 @dataclass(frozen=True)
 class ExpenseGroup:
@@ -44,6 +49,8 @@ class ExpensesView:
     only_untracked: bool
     untracked_count: int
     total_count: int
+    finished: bool             # showing only the finished ones
+    finished_count: int
 
 
 def expense_row(expense: Expense, cards: list[Card], today: date) -> ExpenseRow:
@@ -70,6 +77,7 @@ def expenses_view(
     today: date,
     grouping: str = "none",
     only_untracked: bool = False,
+    finished: bool = False,
 ) -> ExpensesView:
     if grouping not in GROUPINGS:
         grouping = "none"
@@ -78,8 +86,13 @@ def expenses_view(
     untracked_count = sum(
         1 for r in rows if not r.tracked and r.next_due is not None
     )
+    finished_count = sum(1 for r in rows if r.finished)
     if only_untracked:
         rows = [r for r in rows if not r.tracked and r.next_due is not None]
+    elif finished:
+        rows = [r for r in rows if r.finished]
+    else:
+        rows = [r for r in rows if not r.finished]
     rows.sort(key=_sort_key)
 
     if grouping == "none":
@@ -97,6 +110,8 @@ def expenses_view(
         only_untracked=only_untracked,
         untracked_count=untracked_count,
         total_count=len(expenses),
+        finished=finished,
+        finished_count=finished_count,
     )
 
 

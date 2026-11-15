@@ -87,7 +87,7 @@ class TestMerchantsPage(MerchantTestCase):
     def test_it_lists_each_merchant_with_its_count_and_is_in_the_menu(self):
         response, html = self.get_page("/merchants")
 
-        names = [r["cells"][0] for r in table_rows(html, "merchants-table")[1:]]
+        names = [r["cells"][1] for r in table_rows(html, "merchants-table")[1:]]
         self.assertEqual(response.status_code, 200)
         self.assertEqual(names, ["Dentist", "Gym", "NJCLASS", "Phone Co"])
         self.assertIn('href="/merchants"', html)
@@ -100,8 +100,8 @@ class TestMerchantsPage(MerchantTestCase):
 
         _, html = self.get_page("/merchants")
 
-        row = next(r for r in table_rows(html, "merchants-table") if r["cells"][0] == "Dentist")
-        self.assertEqual(row["cells"][1], "2")
+        row = next(r for r in table_rows(html, "merchants-table") if r["cells"][1] == "Dentist")
+        self.assertEqual(row["cells"][2], "2")
 
     def test_it_says_when_there_are_none(self):
         from tests.web.helpers import EXPENSES_HEADER
@@ -113,90 +113,82 @@ class TestMerchantsPage(MerchantTestCase):
         self.assertIn("No merchants yet", html)
 
 
-class TestEditMerchant(MerchantTestCase):
-    def edit(self, name="Dentist", **extra):
+class TestRenameMerchant(MerchantTestCase):
+    def rename(self, name="Dentist", old="Dentist"):
+        """What the table does when a name is edited: POST the new text as `value`."""
+        merchant = self.merchant(old)
+        return self.post(f"/merchants/{merchant.id}", {"value": name})
+
+    def test_each_name_in_the_table_is_ready_to_be_renamed_in_place(self):
         merchant = self.merchant("Dentist")
-        return self.post(f"/merchants/{merchant.id}", {"name": name, **extra})
 
-    def test_the_form_opens_filled_in(self):
+        _, html = self.get_page("/merchants")
+
+        self.assertIn(f'data-url="/merchants/{merchant.id}"', html)
+        self.assertIn('class="cell name-cell"', html)
+        self.assertNotIn("Edit merchant", visible_text(html))
+
+    def test_there_is_no_separate_edit_page(self):
         merchant = self.merchant("Dentist")
 
-        _, html = self.get_page(f"/merchants/{merchant.id}")
-
-        self.assertIn('value="Dentist"', html)
-        self.assertIn("Renaming changes it on all 1 expense of this merchant.", visible_text(html))
+        self.assertEqual(self.get_page(f"/merchants/{merchant.id}")[0].status_code, 405)
 
     def test_renaming_changes_it_on_every_expense(self):
-        response, _ = self.edit("Tooth Doctor")
+        response, _ = self.rename("Tooth Doctor")
 
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(self.saved(DENTIST).merchant, "Tooth Doctor")
         _, html = self.get_page("/expenses")
         self.assertIn("Tooth Doctor", html)
 
+    def test_a_rename_is_confirmed_on_the_next_page(self):
+        self.rename("Tooth Doctor")
+
+        _, html = self.get_page("/merchants")
+
+        self.assertIn("Renamed Dentist to Tooth Doctor.", visible_text(html))
+
     def test_the_merchants_keep_their_id_when_renamed(self):
         before = self.merchant("Dentist").id
 
-        self.edit("Tooth Doctor")
+        self.rename("Tooth Doctor")
 
         self.assertEqual(self.merchant("Tooth Doctor").id, before)
         self.assertEqual(self.saved(DENTIST).merchant_id, before)
 
-    def test_a_name_another_merchant_has_is_refused_beside_the_field(self):
+    def test_a_name_another_merchant_has_is_refused_with_the_reason(self):
         before = self.merchants_path.read_text()
 
-        response, html = self.edit("gym")
+        response, text = self.rename("gym")
 
         self.assertEqual(response.status_code, 400)
-        note = re.search(r'id="note-name"[^>]*>(.*?)</p>', html, re.S).group(1)
-        self.assertIn("already exists", note)
+        self.assertIn("already exists", text)
         self.assertEqual(self.merchants_path.read_text(), before)
 
     def test_a_blank_name_is_refused(self):
-        response, html = self.edit("  ")
+        response, text = self.rename("  ")
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("must not be blank", html)
+        self.assertIn("must not be blank", text)
 
-    def test_a_picture_can_be_added_and_shows_on_the_expense(self):
-        response, _ = self.edit(icon_file=(io.BytesIO(PNG), "p.png"))
-
+    def test_renaming_does_not_touch_the_picture(self):
+        merchant = self.merchant("Dentist")
+        self.post(f"/merchants/{merchant.id}/icon", {"icon_file": (io.BytesIO(PNG), "p.png")})
         icon = self.merchant("Dentist").icon
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(self.icon_files(), [icon])
-        _, html = self.get_page("/expenses")
-        self.assertIn(f"/icons/{icon}", html)
 
-    def test_a_new_picture_replaces_the_old_file(self):
-        self.edit(icon_file=(io.BytesIO(PNG), "p.png"))
+        self.rename("Tooth Doctor")
 
-        self.edit(icon_file=(io.BytesIO(b"\xff\xd8\xff\xe0" + b"0" * 20), "p.jpg"))
-
-        self.assertEqual(self.icon_files(), [self.merchant("Dentist").icon])
-        self.assertTrue(self.merchant("Dentist").icon.endswith(".jpg"))
-
-    def test_the_picture_can_be_removed(self):
-        self.edit(icon_file=(io.BytesIO(PNG), "p.png"))
-
-        self.edit(remove_icon="1")
-
-        self.assertIsNone(self.merchant("Dentist").icon)
-        self.assertEqual(self.icon_files(), [])
-
-    def test_something_that_is_not_a_picture_is_refused_and_changes_nothing(self):
-        response, html = self.edit("Renamed", icon_file=(io.BytesIO(b"hello"), "p.png"))
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("PNG, JPEG, GIF or WebP", html)
-        self.assertEqual(self.merchant("Dentist").name, "Dentist")
+        self.assertEqual(self.merchant("Tooth Doctor").icon, icon)
 
     def test_an_unknown_merchant_is_a_404(self):
-        self.assertEqual(self.get_page("/merchants/99999999-9999-4999-8999-999999999999")[0].status_code, 404)
+        response, _ = self.post("/merchants/99999999-9999-4999-8999-999999999999", {"value": "X"})
+
+        self.assertEqual(response.status_code, 404)
 
     def test_it_needs_the_token(self):
         merchant = self.merchant("Dentist")
 
-        response = self.client.post(f"/merchants/{merchant.id}", data={"name": "X"})
+        response = self.client.post(f"/merchants/{merchant.id}", data={"value": "X"})
 
         self.assertEqual(response.status_code, 403)
 
@@ -247,8 +239,8 @@ class TestDeleteMerchant(MerchantTestCase):
         self.assertEqual(len(load_merchants(self.merchants_path)), 4)
 
     def test_the_deleted_merchants_picture_file_is_removed_but_the_targets_stays(self):
-        self.post(f"/merchants/{self.dentist.id}", {"name": "Dentist", "icon_file": (io.BytesIO(PNG), "a.png")})
-        self.post(f"/merchants/{self.gym.id}", {"name": "Gym", "icon_file": (io.BytesIO(PNG), "b.png")})
+        self.post(f"/merchants/{self.dentist.id}/icon", {"icon_file": (io.BytesIO(PNG), "a.png")})
+        self.post(f"/merchants/{self.gym.id}/icon", {"icon_file": (io.BytesIO(PNG), "b.png")})
         keep = self.merchant("Gym").icon
 
         self.post(f"/merchants/{self.dentist.id}/delete", {"move_to": str(self.gym.id)})

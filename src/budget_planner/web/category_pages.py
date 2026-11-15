@@ -23,6 +23,9 @@ def category_rows():
     return category_counts(_expenses(), _read(load_categories, "CATEGORIES_PATH"))
 
 
+TEXT = {"Content-Type": "text/plain; charset=utf-8"}
+
+
 def _plural(count: int) -> str:
     return f"{count} expense{'s' if count != 1 else ''}"
 
@@ -54,28 +57,21 @@ def register_category_pages(app: Flask) -> None:
         add_message(f"Added {name}.")
         return redirect(url_for("categories"))
 
-    @app.route("/categories/rename", methods=["GET", "POST"])
+    @app.post("/categories/rename")
     def category_rename():
+        """Rename from the table: answers with the problem, or nothing when it worked."""
         rows = category_rows()
         row = _chosen(rows)
-        if request.method == "GET":
-            return render_template(
-                "category_form.html", category=row, values={"name": row.name}, errors={}
-            )
         name, problem = check_category_name(
-            request.form.get("new_name", ""),
-            [r.name for r in move_targets(rows, row.name)],
+            request.form.get("value", ""), [r.name for r in move_targets(rows, row.name)]
         )
         if problem:
-            return render_template(
-                "category_form.html", category=row,
-                values={"name": request.form.get("new_name", "")}, errors={"name": problem},
-            ), 400
+            return problem, 400, TEXT
         _guarded(lambda: rename_category(
             _config("CSV_PATH"), _config("CATEGORIES_PATH"), row.name, name
         ))
         add_message(f"Renamed {row.name} to {name}.")
-        return redirect(url_for("categories"))
+        return "", 200, TEXT
 
     @app.route("/categories/delete", methods=["GET", "POST"])
     def category_delete():
