@@ -10,7 +10,7 @@ class CategoryWebTestCase(WebTestCase):
 
     def names(self):
         _, html = self.get_page("/categories")
-        return [r["cells"][:2] for r in table_rows(html, "categories-table")[1:]]
+        return [r["cells"][:2] for r in table_rows(html, "categories-table")[1:] if "draft-row" not in r["class"]]
 
     def categories_of_expenses(self):
         return sorted(e.category for e in self.load())
@@ -48,6 +48,18 @@ class TestCategoriesPage(CategoryWebTestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("Problem:", visible_text(html))
         self.assertFalse(self.categories_path().exists())
+
+    def test_adding_starts_from_a_button_that_opens_a_hidden_row_in_the_table(self):
+        _, html = self.get_page("/categories")
+
+        self.assertIn("+ Add category", visible_text(html))
+        self.assertIn('id="draft-row" hidden', html)
+
+    def test_a_refused_name_comes_back_in_an_open_row_with_what_was_typed(self):
+        _, html = self.post("/categories", {"name": "HEALTH"})
+
+        self.assertNotIn('id="draft-row" hidden', html)
+        self.assertIn('value="HEALTH"', html)
 
     def test_an_added_category_is_offered_when_adding_an_expense(self):
         self.post("/categories", {"name": "Pets"})

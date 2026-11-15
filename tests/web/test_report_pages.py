@@ -6,7 +6,18 @@ LOAN_LINE = "44444444-4444"
 def rows_of(html):
     """The forecast's main rows: (period, income, expenses, net), detail rows left out."""
     return [r["cells"] for r in table_rows(html, "forecast-table")
-            if r["class"] != "detail-row" and len(r["cells"]) == 4]
+            if "detail-line" not in r["class"] and len(r["cells"]) == 4]
+
+
+def groups_of(html):
+    """The lines behind each pivot row, in order: a list of lists of cell texts."""
+    groups = []
+    for row in table_rows(html, "forecast-table"):
+        if "pivot-row" in row["class"]:
+            groups.append([])
+        elif "detail-line" in row["class"]:
+            groups[-1].append(row["cells"])
+    return groups
 
 
 class ForecastPageTests(WebTestCase):
@@ -42,29 +53,35 @@ class ForecastPageTests(WebTestCase):
 
     def test_each_row_carries_what_is_behind_it_for_opening(self):
         _, html = self.get_page("/forecast?by=check&months=2")
-        tables = all_tables(html)
-        bills = [t for t in tables.values() if any("Dentist" in " ".join(r["cells"]) for r in t)]
+        groups = groups_of(html)
 
-        self.assertEqual(html.count('class="detail-row"'), 3)
+        self.assertEqual(len(groups), 3)
         self.assertEqual(html.count('class="overdue pivot-row"'), 1)
-        self.assertTrue(bills)
-        first = tables["table1"]       # the overdue row's bills
-        self.assertEqual(["11/07/26", "NJCLASS Student Loan", "Loan OVERDUE", "−$66.99"], first[0]["cells"])
+        self.assertEqual(["11/07/26 NJCLASS Student Loan OVERDUE", "", "−$66.99", ""], groups[0][0])
+        self.assertTrue(all("hidden" in part.split(">")[0] for part in html.split('<tr class="detail-line')[1:]))
 
-    def test_a_window_lists_its_paychecks_and_bills(self):
+    def test_a_window_lists_its_paychecks_under_income_and_bills_under_expenses(self):
         _, html = self.get_page("/forecast?by=check&months=2")
-        text = visible_text(html)
+        lines = groups_of(html)[1]
 
-        self.assertIn("Acme (paycheck) $1,200.00", text)
-        self.assertIn("Dentist Health −$50.00", text)
-        self.assertIn("Gym Membership Fitness −$29.99", text)
+        self.assertIn(["11/10/26 Acme", "$1,200.00", "", ""], lines)
+        self.assertIn(["11/15/26 Dentist", "", "−$50.00", ""], lines)
+        self.assertIn(["11/20/26 Gym Membership", "", "−$29.99", ""], lines)
+
+    def test_detail_lines_show_neither_the_category_nor_the_word_paycheck(self):
+        _, html = self.get_page("/forecast?by=check&months=2")
+        text = " ".join(" ".join(line) for group in groups_of(html) for line in group)
+
+        self.assertNotIn("(paycheck)", text)
+        for category in ("Health", "Fitness", "Loan", "Utility"):
+            self.assertNotIn(category, text.replace("Student Loan", ""))
 
     def test_a_row_lists_only_its_own_paychecks(self):
         _, html = self.get_page("/forecast?by=check&months=2")
-        tables = all_tables(html)
+        groups = groups_of(html)
 
-        first_window = " ".join(" ".join(r["cells"]) for r in tables["table2"])
-        second_window = " ".join(" ".join(r["cells"]) for r in tables["table3"])
+        first_window = " ".join(" ".join(l) for l in groups[1])
+        second_window = " ".join(" ".join(l) for l in groups[2])
         self.assertIn("$1,200.00", first_window)
         self.assertNotIn("$1,200.00", second_window)
         self.assertIn("$1,250.00", second_window)
@@ -73,13 +90,13 @@ class ForecastPageTests(WebTestCase):
         with open(self.expenses_path, "a", encoding="utf-8") as file:
             file.write("55555555-5555-4555-8555-555555555555,2026-10-11,,monthly,home,Landlord,,10.00,,2026-10-11,,\n")
         _, html = self.get_page("/forecast?by=check&months=2")
-        tables = all_tables(html)
+        groups = groups_of(html)
 
-        overdue_list = " ".join(" ".join(r["cells"]) for r in tables["table1"])
-        first_window = " ".join(" ".join(r["cells"]) for r in tables["table2"])
+        overdue_list = " ".join(" ".join(l) for l in groups[0])
+        first_window = " ".join(" ".join(l) for l in groups[1])
         self.assertIn("NJCLASS", overdue_list)
         self.assertNotIn("Landlord", overdue_list)
-        self.assertIn("Landlord Home OVERDUE", first_window)
+        self.assertIn("Landlord OVERDUE", first_window)
 
     def test_the_script_that_opens_rows_is_an_external_file(self):
         _, html = self.get_page("/forecast")

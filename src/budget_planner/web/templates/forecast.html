@@ -23,25 +23,23 @@
 {% if problem %}<p class="error" role="alert" id="forecast-problem">{{ problem }}</p>{% endif %}
 
 {% set f = view.forecast %}
-{% macro bills_table(bills, paychecks=[]) %}
-  <table class="data detail-table">
-    <tbody>
-    {% for p in paychecks %}
-      <tr class="detail-income"><td>{{ p.check_date|short_date }}</td><td>{{ p.source|titled }} (paycheck)</td><td></td><td class="num">{{ p.amount|dollars }}</td></tr>
-    {% endfor %}
-    {% for line in bills %}
-      {% set e = line.occurrence.expense %}
-      <tr{% if line.overdue %} class="overdue"{% endif %}>
-        <td>{{ line.occurrence.due_date|short_date }}</td>
-        <td>{{ e.merchant|titled }}{% if e.description %} <span class="subtle">{{ e.description|titled }}</span>{% endif %}</td>
-        <td>{{ e.category|titled }}{% if line.overdue %} <span class="badge badge-danger">OVERDUE</span>{% endif %}</td>
-        <td class="num">{{ outflow(e.amount) }}</td>
-      </tr>
-    {% else %}
-      {% if not paychecks %}<tr><td colspan="4" class="subtle">Nothing in this period.</td></tr>{% endif %}
-    {% endfor %}
-    </tbody>
-  </table>
+{# The lines behind one pivot row, in the table's own columns: income under Income, bills under Expenses. #}
+{% macro detail_lines(group, bills, paychecks=[]) %}
+  {% for p in paychecks %}
+    <tr class="detail-line detail-income" data-group="{{ group }}" hidden>
+      <td>{{ p.check_date|short_date }} {{ p.source|titled }}</td><td class="num">{{ p.amount|dollars }}</td><td></td><td></td>
+    </tr>
+  {% endfor %}
+  {% for line in bills %}
+    {% set e = line.occurrence.expense %}
+    <tr class="detail-line{% if line.overdue %} overdue{% endif %}" data-group="{{ group }}" hidden>
+      <td>{{ line.occurrence.due_date|short_date }} {{ e.merchant|titled }}{% if e.description %} <span class="subtle">{{ e.description|titled }}</span>{% endif %}{% if line.overdue %} <span class="badge badge-danger">OVERDUE</span>{% endif %}</td>
+      <td></td><td class="num">{{ outflow(e.amount) }}</td><td></td>
+    </tr>
+  {% endfor %}
+  {% if not bills and not paychecks %}
+    <tr class="detail-line" data-group="{{ group }}" hidden><td colspan="4" class="subtle">Nothing in this period.</td></tr>
+  {% endif %}
 {% endmacro %}
 
 <section class="card list-card" id="forecast-root">
@@ -56,19 +54,19 @@
     </tr></thead>
     <tbody>
     {% if f.overdue.amount > 0 %}
-      <tr class="overdue pivot-row" data-detail="detail-overdue" tabindex="0" aria-expanded="false">
+      <tr class="overdue pivot-row" data-detail="overdue" tabindex="0" aria-expanded="false">
         <td><span class="chev" aria-hidden="true">▸</span> Overdue (unpaid)</td><td class="num"></td><td class="num">{{ outflow(f.overdue) }}</td><td class="num"></td>
       </tr>
-      <tr class="detail-row" id="detail-overdue" hidden><td colspan="4">{{ bills_table(view.overdue_bills) }}</td></tr>
+      {{ detail_lines('overdue', view.overdue_bills) }}
     {% endif %}
     {% for d in view.details %}
-      <tr class="pivot-row" data-detail="detail-{{ loop.index }}" tabindex="0" aria-expanded="false">
+      <tr class="pivot-row" data-detail="{{ loop.index }}" tabindex="0" aria-expanded="false">
         <td><span class="chev" aria-hidden="true">▸</span> {{ d.row.date_range|period }}</td>
         <td class="num">{{ d.row.income|dollars }}</td>
         <td class="num">{{ outflow(d.row.expenses) }}</td>
         <td class="num">{{ net(d.row.net) }}</td>
       </tr>
-      <tr class="detail-row" id="detail-{{ loop.index }}" hidden><td colspan="4">{{ bills_table(d.bills, d.paychecks) }}</td></tr>
+      {{ detail_lines(loop.index, d.bills, d.paychecks) }}
     {% endfor %}
     </tbody>
     <tfoot><tr>

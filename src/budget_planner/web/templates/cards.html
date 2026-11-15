@@ -1,23 +1,16 @@
 {% extends "base.html" %}
-{% from "macros.html" import csrf, field %}
+{% from "macros.html" import add_row, add_form %}
 {% block title %}Cards · Budget{% endblock %}
 {% block content %}
 <h1>Cards</h1>
 <p class="subtle hint">A card is known by a nickname only. Never type a card number here.</p>
 
-<section class="card">
-  <h2>Add a card</h2>
-  <form method="post" action="{{ url_for('cards') }}" id="add-card-form" novalidate>
-    {{ csrf() }}
-    {{ field('nickname', 'Nickname', values, errors, help='For example "Travel card"') }}
-    <div class="actions"><button type="submit" class="btn btn-primary">Add card</button></div>
-  </form>
-</section>
+<div class="toolbar" aria-label="Options">
+  <button type="button" class="btn btn-primary" id="add-row-button" data-add-row="draft-row">+ Add card</button>
+</div>
+{{ add_form('add-card-form', url_for('cards')) }}
 
-{% if not rows %}
-  <section class="card"><p class="empty" id="cards-empty">No cards yet.</p></section>
-{% else %}
-<section class="card list-card">
+<section class="card list-card" id="add-row-root">
   <table class="data" id="cards-table">
     <thead>
       <tr>
@@ -27,6 +20,7 @@
       </tr>
     </thead>
     <tbody>
+      {{ add_row('add-card-form', 'nickname', 'Card', values, errors) }}
       {% for row in rows %}
         <tr>
           <td>{{ row.card.nickname|titled }}</td>
@@ -40,6 +34,7 @@
       {% endfor %}
     </tbody>
   </table>
+  <p class="empty" id="cards-empty"{% if rows or errors %} hidden{% endif %}>No cards yet. Use Add card.</p>
 </section>
-{% endif %}
+<script src="{{ url_for('static', filename='add-row.js') }}" defer></script>
 {% endblock %}

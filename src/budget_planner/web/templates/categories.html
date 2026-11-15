@@ -1,23 +1,16 @@
 {% extends "base.html" %}
-{% from "macros.html" import csrf, field %}
+{% from "macros.html" import add_row, add_form %}
 {% block title %}Categories · Budget{% endblock %}
 {% block content %}
 <h1>Categories</h1>
 <p class="subtle hint">A category groups expenses. Typing a new one on an expense creates it too.</p>
 
-<section class="card">
-  <h2>Add a category</h2>
-  <form method="post" action="{{ url_for('categories') }}" id="add-category-form" novalidate>
-    {{ csrf() }}
-    {{ field('name', 'Name', values, errors) }}
-    <div class="actions"><button type="submit" class="btn btn-primary">Add category</button></div>
-  </form>
-</section>
+<div class="toolbar" aria-label="Options">
+  <button type="button" class="btn btn-primary" id="add-row-button" data-add-row="draft-row">+ Add category</button>
+</div>
+{{ add_form('add-category-form', url_for('categories')) }}
 
-{% if not rows %}
-  <section class="card"><p class="empty" id="categories-empty">No categories yet.</p></section>
-{% else %}
-<section class="card list-card">
+<section class="card list-card" id="add-row-root">
   <table class="data" id="categories-table">
     <thead>
       <tr>
@@ -27,6 +20,7 @@
       </tr>
     </thead>
     <tbody>
+      {{ add_row('add-category-form', 'name', 'Category', values, errors) }}
       {% for row in rows %}
         <tr>
           <td>{{ row.name|titled }}</td>
@@ -40,6 +34,7 @@
       {% endfor %}
     </tbody>
   </table>
+  <p class="empty" id="categories-empty"{% if rows or errors %} hidden{% endif %}>No categories yet. Use Add category.</p>
 </section>
-{% endif %}
+<script src="{{ url_for('static', filename='add-row.js') }}" defer></script>
 {% endblock %}

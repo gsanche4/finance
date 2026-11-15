@@ -1,0 +1,224 @@
+---
+name: Budget Planner
+---
+
+# Budget Planner: Design System
+
+Source of truth for the UI of the local web app (`src/budget_planner/web/`). The whole
+look lives in one file, `static/style.css`; templates use classes only. This document
+describes what exists today, marks the drift found in the audit (**Drift**), and states the
+target rule to follow for new work (**Rule**).
+
+## 1. Overview & design philosophy
+
+- **Tone:** calm, quiet and utilitarian: a spreadsheet replacement, not a marketing site.
+  Neutral blue-grey surfaces, one blue accent, colour used only to carry meaning (late, due
+  soon, paid, money out).
+- **Core UX goals:** (1) read the numbers at a glance, (2) edit in place (click a cell),
+  (3) never hide money that is overdue, (4) work equally on desktop and phone, light and dark.
+- **Hard constraints (security, they shape the CSS):** strict Content-Security-Policy means
+  **no inline `style=""`, no inline `<script>`**. Style with classes, `<meter>`, and external
+  files in `static/`. Nothing loads from other sites: no web fonts, no CDN, no icon fonts.
+- **Single user, small app:** prefer one more class over a framework. No build step.
+
+## 2. Color system & usage rules
+
+All colours are tokens on `:root`, redefined under `@media (prefers-color-scheme: dark)`.
+There is no manual theme toggle.
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--bg` | `#f6f7f9` | `#11151b` | Page background; input fill; text on accent fills |
+| `--surface` | `#ffffff` | `#1a2029` | Cards, header, default button |
+| `--text` | `#1c2430` | `#e6eaf0` | Body text |
+| `--subtle` | `#5d6b7e` | `#9aa7b8` | Secondary text, table headers, notes |
+| `--border` | `#dde2ea` | `#2b3440` | All 1px lines, meter track, blank icon |
+| `--accent` | `#2f5fd0` | `#7ea6ff` | Links, primary button, active nav/chip, focus ring, meter fill |
+| `--danger` / `--danger-bg` | `#c4261d` / `#fdeceb` | `#ff7a70` / `#3a1e1c` | Overdue, errors, money out, destructive actions |
+| `--warn` / `--warn-bg` | `#9a5b00` / `#fff3dc` | `#ffc666` / `#3a2d14` | Due in the current pay window |
+| `--ok` / `--ok-bg` | `#1a7f37` / `#e6f6ea` | `#5fd07a` / `#16301f` | Success notice, paid hover, "saved" flash |
+| `--callout-bg` | `#eaf1ff` | `#1c2a44` | Informational callout |
+
+Rules:
+
+- Meaning, not decoration: red = late/error/outflow, amber = this pay window, green =
+  success, blue = interactive/selected. Never use red for a non-problem.
+- Text on a solid `--accent` fill uses `var(--bg)` (passes contrast in both themes).
+- Colour is never the only signal: overdue rows also say "OVERDUE", expenses carry a
+  minus sign (`−$`), errors are prefixed "Problem:".
+- No gradients are used; do not add any.
+- Hover and detail-row backgrounds use `--hover` and `--tint` (translucent grey, so they work in both themes).
+
+## 3. Typography & scale rules
+
+- **Family:** system stack only: `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`.
+  Base `16px / 1.5`. Numbers use `font-variant-numeric: tabular-nums` (class `.num`).
+- **Weights in use:** 400 body, 600 emphasis (links in tables, field labels, primary
+  button, overdue rows), 700 brand/badges/totals.
+
+| Role | Size | Notes |
+|---|---|---|
+| Page title `h1` | 1.6rem | One per page, no margin |
+| Card title `h2` | 1.1rem | Flex row so a count/badge can sit beside it |
+| Body | 1rem | |
+| Table text / buttons / secondary | 0.9rem | `.subtle`, `.btn`, `.chip`, `.check` |
+| Notes, hints, row-level links | 0.8rem | `.note`, `.row-delete` |
+| Table header | 0.8rem uppercase, `0.04em` tracking | `--subtle` |
+| Cell error | 0.8rem / 600 | |
+| Badge | 0.8rem / 700 | |
+| Key figure | 1.15rem / 700 | `.strong` (leftover) |
+
+- Keep text blocks short; this app has no long prose. Forms and notes stay within their
+  card (max line ≈ 70 characters).
+- Only the page title is `h1`; card titles are `h2`; do not skip levels or restyle `h3`+.
+- Capitalization is display-only (the `titled` filter); do not change stored data to style it.
+- **Rule:** use only these steps: `--text-xs 0.8rem`, `--text-sm 0.9rem`, `--text-md 1rem`,
+  `--text-lg 1.1rem`, `--text-xl 1.6rem`; `.strong` may stay 1.15rem as the single "figure" size.
+
+## 4. Layout, spacing & breakpoints
+
+- **Container:** `.wrap` = `max-width: 1200px`, centred, 16px side gutter (10px at ≤640px).
+  `main.wrap` has **32px** top and 48px bottom padding, so the page title never sits against the
+  header. Write it as `main.wrap`: a bare `main` rule loses to `.wrap`'s `padding` shorthand
+  (class beats element) and silently gives 0 top padding. Same trap for any element that also
+  carries `.wrap`: raise the selector, do not add margins to each `h1`.
+- **Header:** 56px tall, `--surface`, 1px bottom border; brand left, `nav` links right of it
+  (16px gap). Current page link has a 2px `--accent` underline and `aria-current="page"`.
+  On phones the header wraps and its height becomes automatic.
+- **Dashboard grid:** `.grid` is one column; from 900px, `2fr 1fr` with `align-items: start`
+  so side cards (`.side`, 16px gap) take only the height they need.
+- **Spacing scale (observed):** 4, 6, 8, 10, 12, 16, 20, 24, 48 px. Gaps between cards and
+  grid cells are 16px; inside a card 16px (12px on phones); between a label and control 4px.
+- **Forms:** `.form-grid` is one column, two columns from 700px (20px column gap).
+- **Tables:** wide tables sit in `.card` (which scrolls horizontally) or `.table-scroll`.
+  Columns that are secondary carry `.hide-narrow` (≤640px) or `.hide-medium` (≤1100px).
+- **Breakpoints (only these):** `640px` (phone), `900px` (two-column layouts, form grid),
+  `1100px` (hide medium columns).
+- **Shape & depth:** radii: 10px cards, 8px buttons/inputs/callouts/icons, 6px cell inputs,
+  4px meter, 999px pills (badges, chips). **No shadows and no z-index anywhere:** depth is a
+  1px `--border` only. Do not add shadows or overlays/modals; confirmation is a separate
+  page (e.g. `expense_delete.html`).
+- Tokens: `--radius-card: 10px`, `--radius-control: 8px`, `--radius-small: 6px`,
+  `--radius-pill: 999px`. (The 4px meter radius stays a literal.)
+
+## 5. Component specifications
+
+### Buttons
+`.btn` base: 0.9rem, `6px 14px` padding, 8px radius, 1px `--border`, `--surface` fill.
+
+| Variant | Class | Use |
+|---|---|---|
+| Default | `.btn` (templates also pass `btn-plain`, see Drift) | Secondary actions |
+| Primary | `.btn-primary` | One per card/form: Save, Add, Apply |
+| Danger | `.btn-danger` | Delete/confirm-delete: red text and border, transparent fill |
+| Paid | `.btn-paid` | Hollow circle that becomes a green check on hover; compact, no wrap |
+
+States: hover = border turns `--accent` (paid: `--ok`); focus-visible = 2px `--accent`
+outline, 2px offset; disabled = 50% opacity, `not-allowed`. Any button that changes data is
+a `post_button` macro (POST form + CSRF + `next`), never a link.
+**Drift:** `btn-plain` is used 21 times but has no CSS rule (works only because `.btn`
+is the base). **Rule:** either define it as an alias of `.btn` or stop using it; the macro's
+default `kind="plain"` is the source. Disabled and focus states exist only on `.btn`.
+
+### Links & chips
+Links are `--accent`; links inside table cells are 600-weight, underlined on hover only, and
+inherit colour on overdue/in-window rows. `.chip` is a pill filter (0.9rem, 1px border);
+`.chip.active` = accent fill. Chips live in `.toolbar` (flex-wrap, 8px gap, `.sep` divider).
+
+### Inputs (forms)
+Use the `field` / `select_field` macros: label (0.9rem, 600) above a full-width control
+(`8px 10px` padding, 8px radius, 1px border, `--bg` fill), then a `.note` line that shows the
+help text or `<strong>Problem:</strong>` plus the message. Errors: `.has-error` turns the
+border `--danger`, `aria-invalid="true"`, and the message sits **beside its field**; a
+failed form returns HTTP 400 and a `.callout-error` summary. Dates use `type="date"`,
+amounts `inputmode="decimal"`. Never ask for or store a card number (nicknames only).
+**Drift:** the same input style is written three times (`.field`, `.bulk-field`,
+`.cell-input`, differing only in padding/radius). **Rule:** one rule for a "control" and
+modifiers for compact (cell) size.
+
+### Cards
+`.card`: `--surface`, 1px `--border`, 10px radius, 16px padding (12px phone), `overflow-x:
+auto`. A card has one `h2`, optional `.subtle` line, then content. `.list-card` adds 16px
+bottom margin when cards stack in a form page. Do not nest cards.
+
+### Navigation
+Seven top-level links (Dashboard, Expenses, Forecast, Categories, Merchants, Cards, Income),
+all in `base.html`. Add a page by adding its endpoint(s) to the `aria-current` tuple. Keep
+nav labels one word. Notices (`.flash`, green; `.flash-error`, red) appear above the page
+content, with an Undo button when applicable; they show once.
+
+### Tables and lists
+`table.data`: full width, collapsed, 8px/10px cell padding (6px / 4px on small screens), 1px
+row separators, uppercase 0.8rem `--subtle` header, `tfoot` bold. Numbers: class `.num`
+(right-aligned, tabular, no wrap). Row states: `tr.overdue` (red text on `--danger-bg`,
+600) and `tr.in-window` (amber on `--warn-bg`); badges `.badge-danger`, `.badge-warn`,
+`.badge-muted` (dashed) repeat the state in words.
+
+- **Editable tables (`table.editable`, Expenses, Income):** every cell is `td.cell` with
+  `data-field`; click turns it into `.cell-input`, Enter/blur saves, Esc cancels; states
+  `.saving` (60% opacity), `.cell-saved` (green fade), `.invalid` + `.cell-error` (red,
+  message under the cell). Columns have fixed widths via `col-*` classes on `<th>`, except
+  Description, which takes the remainder, so grouped tables line up. New draft rows use
+  `.draft-row`. Keep the icon link as the no-JS fallback.
+- **Row actions:** checkbox column `.select-cell` + toolbar "Change / Delete selected";
+  no per-row Delete column. Row-level destructive links use `.row-delete`.
+- **Pivot (Forecast):** `.pivot-row` is clickable (`tabindex=0`, Enter/Space, `aria-expanded`),
+  `.chev` marks it. Its detail is **more rows of the same table** (`tr.detail-line`,
+  `data-group`, hidden until opened; 0.9rem, `--tint` background), never a nested table, so
+  every amount sits in its own column: income under Income, bills under Expenses, nothing
+  under Net. A detail line is `date + name` only: no category and no explanatory suffix such
+  as "(paycheck)" (the column already says what it is). Money out uses `.outflow` with a real
+  minus sign; a negative net uses `.negative`.
+- **Add a record (all list pages: Income, Categories, Cards):** a primary `+ Add <thing>`
+  button at the top (`.toolbar`) opens an empty draft row (`tr.draft-row`) as the first table
+  row. Fill it and press Enter or leave the row to save; leave it blank, or press Escape, to
+  cancel. Never a separate "Add" card with its own form above the table. Required fields are
+  all required; the server decides and a refused entry comes back with the row open, the typed
+  value kept and `Problem: …` under it (`macros.html` `add_row` / `add_form`, `static/add-row.js`;
+  Income has its own multi-field version in `income.js`). The empty-state text says
+  "No <things> yet. Use Add <thing>."
+- **Merchant cell:** 32px rounded icon (24px phone) + name; a missing icon is a blank
+  `.icon-blank` placeholder, never a broken image.
+- **Meter:** category share uses `<meter>` (8px, 4px radius, accent fill); never an inline
+  width style.
+- **Summary lists:** `dl.totals`, two columns (label left, right-aligned tabular value).
+
+### Empty & helper states
+`.empty` (subtle text) for "nothing yet"; `.hint` and `.note` for guidance; `.sr-only` for
+text that is only for screen readers. Every control needs a visible label or `sr-only`
+label, and tables of checkboxes have a "select all".
+
+## 6. Do's and Don'ts
+
+**Do**
+- Use a colour token (`var(--…)`) for every colour, and check both themes.
+- Reuse `.card`, `.btn*`, `.badge*`, `.field`, `table.data`, `.num` before writing CSS.
+- Show state with colour **and** words/symbols.
+- Test a new page at desktop, phone (≈375px) and dark mode, on fake data, never the real files.
+- Put every state-changing action in a POST form with the CSRF macro.
+- Keep scripts in `static/*.js`; render with Jinja escaping.
+
+**Don't**
+- No `style="…"`, inline `<script>`, `|safe` on data, web fonts, CDN assets, or icon fonts (CSP).
+- No hardcoded hex/`rgb()`/`rgba()` in CSS or templates: add a token. (Only the four
+  `rgba(127,127,127,…)`/`60,160,90` fallbacks above violate this today.)
+- No new font sizes, radii or breakpoints outside the lists above.
+- No shadows, modals, gradients or z-index; use a separate confirm page.
+- No per-period allowance or other features the owner has ruled out; no card-number fields.
+- Don't use a class that has no CSS (`btn-plain`, `actions-stack`, `icon-field`,
+  `expense-row`, `select-all`, `extra` are such today: either style them or remove them
+  so a class always means something).
+- Don't let one table's long text widen its columns: give every column except
+  Description a width.
+- Don't add a different way to create a record on a new list page; use the add-row pattern.
+- Don't nest a table inside a table cell to show detail; add rows to the same table.
+- Don't restyle by editing a template; change `style.css` once and every page follows.
+
+## 7. Audit follow-ups
+
+Applied (CSS only): `--hover` and `--tint` tokens replace the raw `rgba` fallbacks; radius
+tokens; breakpoints are 640 / 900 / 1100 only; font sizes are 0.8 / 0.9 / 1.0 / 1.1 / 1.6rem
+(plus `.strong` 1.15rem); `.field` and `.bulk-field` share one input rule; `.btn-plain` is
+documented as the default `.btn` look; pivot rows have a focus ring (they were already
+keyboard-reachable). Left as is: `.cell-input` (intentionally compact), and the classes
+`select-all`, `expense-row`, `icon-field`, `actions-stack` (hooks for JS/tests, no styling).

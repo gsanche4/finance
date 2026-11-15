@@ -2,10 +2,9 @@
 (function () {
   "use strict";
   function toggle(row) {
-    var detail = document.getElementById(row.getAttribute("data-detail"));
-    if (!detail) { return; }
-    var open = detail.hidden;
-    detail.hidden = !open;
+    var lines = document.querySelectorAll('.detail-line[data-group="' + row.getAttribute("data-detail") + '"]');
+    var open = row.getAttribute("aria-expanded") !== "true";
+    Array.prototype.forEach.call(lines, function (line) { line.hidden = !open; });
     row.setAttribute("aria-expanded", open ? "true" : "false");
     var chev = row.querySelector(".chev");
     if (chev) { chev.textContent = open ? "▾" : "▸"; }

@@ -72,7 +72,7 @@ class TestCardsPage(CardsTestCase):
 
         rows = table_rows(html, "cards-table")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([r["cells"][:2] for r in rows[1:]], [["Home Card", "0"], ["Travel Card", "1"]])
+        self.assertEqual([r["cells"][:2] for r in rows[1:] if "draft-row" not in r["class"]], [["Home Card", "0"], ["Travel Card", "1"]])
         self.assertIn('href="/cards"', html)
 
     def test_it_warns_never_to_type_a_card_number(self):
@@ -100,11 +100,24 @@ class TestCardsPage(CardsTestCase):
         for nickname, message in (("  ", "must not be blank"), ("HOME CARD", "already exists")):
             with self.subTest(nickname=nickname):
                 response, html = self.post("/cards", {"nickname": nickname})
-                note = re.search(r'id="note-nickname"[^>]*>(.*?)</p>', html, re.S).group(1)
+                note = re.search(r'id="draft-row"[^>]*>(.*?)</tr>', html, re.S).group(1)
 
                 self.assertEqual(response.status_code, 400)
                 self.assertIn(message, note)
         self.assertEqual(self.cards_path.read_text(), before)
+
+    def test_adding_starts_from_a_button_that_opens_a_hidden_row_in_the_table(self):
+        _, html = self.get_page("/cards")
+
+        self.assertIn("+ Add card", visible_text(html))
+        self.assertIn('id="draft-row" hidden', html)
+        self.assertNotIn("Add a card", visible_text(html))
+
+    def test_a_refused_nickname_comes_back_in_an_open_row_with_what_was_typed(self):
+        _, html = self.post("/cards", {"nickname": "HOME CARD"})
+
+        self.assertNotIn('id="draft-row" hidden', html)
+        self.assertIn('value="HOME CARD"', html)
 
     def test_adding_needs_the_token(self):
         self.assertEqual(self.client.post("/cards", data={"nickname": "X"}).status_code, 403)

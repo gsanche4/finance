@@ -50,3 +50,22 @@
   </p>
 </div>
 {%- endmacro %}
+
+{# The row a "+ Add" button opens at the top of a list (static/add-row.js). Its input
+   belongs to a separate hidden POST form, because a form cannot sit inside a table.
+   After a refused name the page comes back with the row open and the problem under it. #}
+{% macro add_row(form_id, name, label, values, errors, columns=3) -%}
+<tr class="draft-row" id="draft-row"{% if not errors.get(name) %} hidden{% endif %}>
+  <td>
+    <input class="cell-input{% if errors.get(name) %} invalid{% endif %}" name="{{ name }}" form="{{ form_id }}"
+           value="{{ values.get(name, '') }}" autocomplete="off" aria-label="{{ label }}"
+           {% if errors.get(name) %}aria-invalid="true"{% endif %}>
+    {% if errors.get(name) %}<span class="cell-error" role="alert"><strong>Problem:</strong> {{ errors[name] }}</span>{% endif %}
+  </td>
+  {% for _ in range(columns - 1) %}<td></td>{% endfor %}
+</tr>
+{%- endmacro %}
+
+{% macro add_form(form_id, action) -%}
+<form method="post" action="{{ action }}" id="{{ form_id }}" hidden novalidate>{{ csrf() }}</form>
+{%- endmacro %}
