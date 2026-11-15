@@ -7,12 +7,37 @@ from budget_planner.storage.csv_io import (
     line_error,
     parse_field,
     parse_required_date,
+    parse_required_text,
     read_rows,
     write_rows,
 )
 from budget_planner.storage.entity_list import added, removed, replaced
 
 PAYCHECK_COLUMNS = ("id", "source", "check_date", "amount")
+
+
+_FIELD_PARSERS = {
+    "id": UUID,
+    "source": parse_required_text,
+    "check_date": parse_required_date,
+    "amount": Money.from_str,
+}
+
+
+def paycheck_row_errors(row: dict) -> dict[str, str]:
+    """What is wrong with each field of a row, by column name (empty when fine).
+
+    Checks every field on its own so a form can show all its mistakes at once.
+    The rule that an amount must be above zero is checked when the Paycheck is
+    built.
+    """
+    errors = {}
+    for column, parse in _FIELD_PARSERS.items():
+        try:
+            parse_field(row, column, parse)
+        except ValueError as error:
+            errors[column] = str(error).removeprefix(f"{column}: ")
+    return errors
 
 
 def parse_paycheck_row(row: dict) -> Paycheck:

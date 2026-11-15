@@ -1,0 +1,46 @@
+{% from "macros.html" import post_button %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Budget{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="{{ url_for('dashboard') }}">Budget</a>
+      <nav aria-label="Main">
+        <a href="{{ url_for('dashboard') }}"
+           {% if request.endpoint == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+        <a href="{{ url_for('expenses') }}"
+           {% if request.endpoint in ('expenses', 'expense_new', 'expense_edit', 'expense_delete', 'expenses_bulk', 'expenses_delete') %}aria-current="page"{% endif %}>Expenses</a>
+        <a href="{{ url_for('pay_windows') }}"
+           {% if request.endpoint == 'pay_windows' %}aria-current="page"{% endif %}>Pay windows</a>
+        <a href="{{ url_for('forecast') }}"
+           {% if request.endpoint == 'forecast' %}aria-current="page"{% endif %}>Forecast</a>
+        <a href="{{ url_for('categories') }}"
+           {% if request.endpoint == 'categories' %}aria-current="page"{% endif %}>Categories</a>
+        <a href="{{ url_for('merchants') }}"
+           {% if request.endpoint in ('merchants', 'merchant_edit', 'merchant_delete') %}aria-current="page"{% endif %}>Merchants</a>
+        <a href="{{ url_for('cards') }}"
+           {% if request.endpoint in ('cards', 'card_edit', 'card_delete') %}aria-current="page"{% endif %}>Cards</a>
+        <a href="{{ url_for('income') }}"
+           {% if request.endpoint in ('income', 'paycheck_new', 'paycheck_edit', 'paycheck_delete') %}aria-current="page"{% endif %}>Income</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    {% for message in messages %}
+      <div class="flash{% if message.error %} flash-error{% endif %}" role="status">
+        <span>{{ message.text }}</span>
+        {% if message.undo %}
+          {{ post_button(url_for('expense_undo', expense_id=message.undo), 'Undo', here(), 'plain', 'undo') }}
+        {% endif %}
+      </div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

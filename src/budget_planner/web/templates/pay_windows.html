@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Pay windows · Budget{% endblock %}
+{% block content %}
+<h1>Pay windows</h1>
+<p class="subtle hint">A pay window runs from a check date to the day before the next check (one month if there is no next check).</p>
+
+{% if problem %}<p class="error" role="alert" id="window-problem">{{ problem }}</p>{% endif %}
+
+{% if not view.check_dates %}
+  <section class="card"><p class="empty" id="windows-empty">No paychecks yet. Add one under Income.</p></section>
+{% else %}
+<form method="get" action="{{ url_for('pay_windows') }}" class="toolbar" id="window-picker">
+  <label for="check">Check date</label>
+  <select id="check" name="check">
+    {% for d in view.check_dates %}
+      <option value="{{ d.isoformat() }}" {% if d == view.selected %}selected{% endif %}>{{ d|long_date }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn btn-plain">Show</button>
+  {% if view.earlier %}<a class="btn btn-plain" id="earlier" href="{{ url_for('pay_windows', check=view.earlier.isoformat()) }}">← Earlier</a>{% endif %}
+  {% if view.later %}<a class="btn btn-plain" id="later" href="{{ url_for('pay_windows', check=view.later.isoformat()) }}">Later →</a>{% endif %}
+</form>
+
+{% set w = view.window %}
+<section class="card" id="window-summary">
+  <h2>{{ w.date_range|period }}{% if view.is_current %} <span class="subtle">(this pay window)</span>{% endif %}</h2>
+  <table class="data" id="window-totals">
+    <tbody>
+      <tr><th scope="row">Income</th><td class="num">{{ w.income|dollars }}</td></tr>
+      <tr><th scope="row">Expenses</th><td class="num">{{ w.expenses_total|dollars }}</td></tr>
+      <tr><th scope="row">Left over</th><td class="num{% if w.leftover.amount < 0 %} negative{% endif %}">{{ w.leftover|dollars }}</td></tr>
+    </tbody>
+  </table>
+  {% if w.paychecks %}
+    <p class="subtle">Paychecks: {% for p in w.paychecks %}{{ p.source|titled }} {{ p.amount|dollars }} on {{ p.check_date|short_date }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% if w.overdue %}
+    <p class="subtle" id="window-carried">Includes {{ w.overdue_total|dollars }} of unpaid bills from before this window.</p>
+  {% endif %}
+</section>
+
+<section class="card list-card">
+  {% if view.rows %}
+  <table class="data" id="window-bills">
+    <thead><tr>
+      <th scope="col">Due</th><th scope="col">Merchant</th><th scope="col">Category</th>
+      <th scope="col" class="num">Amount</th><th scope="col">Status</th>
+    </tr></thead>
+    <tbody>
+    {% for row in view.rows %}
+      {% set e = row.occurrence.expense %}
+      <tr{% if row.overdue %} class="overdue"{% endif %}>
+        <td>{{ row.occurrence.due_date|short_date }}</td>
+        <td>{{ e.merchant|titled }}{% if e.description %} <span class="subtle">{{ e.description|titled }}</span>{% endif %}</td>
+        <td>{{ e.category|titled }}</td>
+        <td class="num">{{ e.amount|dollars }}</td>
+        <td>{% if row.overdue %}OVERDUE{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="empty" id="window-empty">No bills in this window.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

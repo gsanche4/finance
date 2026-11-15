@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, field, icon %}
+{% block title %}Edit {{ merchant.name }} · Budget{% endblock %}
+{% block content %}
+<h1>Edit merchant</h1>
+
+{% if errors %}
+  <p class="callout callout-error" role="alert" id="form-errors">
+    Please fix {{ errors|length }} problem{{ 's' if errors|length != 1 }} below.
+  </p>
+{% endif %}
+
+<section class="card">
+  <form method="post" action="{{ here() }}" id="merchant-form" enctype="multipart/form-data" novalidate>
+    {{ csrf() }}
+    <div class="form-grid">
+      {{ field('name', 'Name', values, errors,
+               help='Renaming changes it on all ' ~ count ~ ' expense' ~ ('s' if count != 1 else '') ~ ' of this merchant.') }}
+      <div class="field icon-field{% if errors.get('icon_file') %} has-error{% endif %}">
+        <label for="f-icon_file">Icon (optional)</label>
+        <div class="icon-row">
+          {{ icon(merchant) }}
+          <input id="f-icon_file" name="icon_file" type="file" accept="image/png,image/jpeg,image/gif,image/webp"
+                 aria-describedby="note-icon_file">
+        </div>
+        <p id="note-icon_file" class="note">
+          {% if errors.get('icon_file') %}<span class="error"><strong>Problem:</strong> {{ errors['icon_file'] }}</span>
+          {% else %}PNG, JPEG, GIF or WebP, up to 256 KB. Shown on every expense of this merchant.{% endif %}
+        </p>
+        {% if merchant.icon %}
+          <label class="check"><input type="checkbox" name="remove_icon" value="1"> Remove the current icon</label>
+        {% endif %}
+      </div>
+    </div>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">Save changes</button>
+      <a class="btn btn-plain" href="{{ url_for('merchants') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+<p><a class="btn btn-danger" id="delete-link" href="{{ url_for('merchant_delete', merchant_id=merchant.id) }}">Delete this merchant</a></p>
+{% endblock %}

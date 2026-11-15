@@ -1,9 +1,16 @@
 import csv
 import os
+import re
 import tempfile
 from collections.abc import Callable, Iterable
 from datetime import date
 from pathlib import Path
+
+
+# <uuid>.<kind>: made by the app, so a hand-edited file cannot point outside the icons folder.
+ICON_NAME = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|gif|webp)"
+)
 
 
 class CsvDataError(ValueError):
@@ -77,6 +84,8 @@ def parse_required_text(value: str) -> str:
 
 
 def parse_required_date(value: str) -> date:
+    if not value:
+        raise ValueError("must not be blank")
     return date.fromisoformat(value)
 
 
@@ -84,3 +93,12 @@ def parse_optional_date(value: str) -> date | None:
     if not value:
         return None
     return date.fromisoformat(value)
+
+
+def parse_icon_name(value: str) -> str | None:
+    """An icon is a plain file name; anything that could point elsewhere is refused."""
+    if not value:
+        return None
+    if not ICON_NAME.fullmatch(value):
+        raise ValueError(f"not a valid icon file name: {value!r}")
+    return value

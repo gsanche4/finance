@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, field %}
+{% block title %}Cards · Budget{% endblock %}
+{% block content %}
+<h1>Cards</h1>
+<p class="subtle hint">A card is known by a nickname only. Never type a card number here.</p>
+
+<section class="card">
+  <h2>Add a card</h2>
+  <form method="post" action="{{ url_for('cards') }}" id="add-card-form" novalidate>
+    {{ csrf() }}
+    {{ field('nickname', 'Nickname', values, errors, help='For example "Travel card"') }}
+    <div class="actions"><button type="submit" class="btn btn-primary">Add card</button></div>
+  </form>
+</section>
+
+{% if not rows %}
+  <section class="card"><p class="empty" id="cards-empty">No cards yet.</p></section>
+{% else %}
+<section class="card list-card">
+  <table class="data" id="cards-table">
+    <thead>
+      <tr>
+        <th scope="col">Card</th>
+        <th scope="col" class="num">Expenses</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.card.nickname|titled }}</td>
+          <td class="num">{{ row.count }}</td>
+          <td class="actions-cell">
+            <a class="btn btn-plain" href="{{ url_for('card_edit', card_id=row.card.id) }}">Rename</a>
+            <a class="row-delete" href="{{ url_for('card_delete', card_id=row.card.id) }}" data-action="delete-card"
+               aria-label="Delete {{ row.card.nickname }}">Delete</a>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

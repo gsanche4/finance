@@ -1,0 +1,52 @@
+{# Small pieces used by several pages. #}
+
+{% macro csrf() -%}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+
+{# The picture beside a name, or a blank placeholder when there is none. #}
+{% macro icon(expense) -%}
+{% if expense.icon %}<img class="icon" src="{{ url_for('icon_file', name=expense.icon) }}" alt="" width="32" height="32" loading="lazy">{% else %}<span class="icon icon-blank" aria-hidden="true"></span>{% endif %}
+{%- endmacro %}
+
+{# A button that changes something: it must be a POST form carrying the token. #}
+{% macro post_button(action, label, next_url, kind="plain", name="") -%}
+<form method="post" action="{{ action }}" class="inline">
+  {{ csrf() }}
+  <input type="hidden" name="next" value="{{ next_url }}">
+  <button type="submit" class="btn btn-{{ kind }}"{% if name %} data-action="{{ name }}"{% endif %}>{{ label }}</button>
+</form>
+{%- endmacro %}
+
+{% macro field(name, label, values, errors, kind="text", help="", list_id="") -%}
+<div class="field{% if errors.get(name) %} has-error{% endif %}">
+  <label for="f-{{ name }}">{{ label }}</label>
+  <input id="f-{{ name }}" name="{{ name }}" type="{{ kind }}" value="{{ values.get(name, '') }}"
+         {% if kind == 'text' and name == 'amount' %}inputmode="decimal"{% endif %}
+         {% if list_id %}list="{{ list_id }}"{% endif %}
+         autocomplete="off"
+         aria-invalid="{{ 'true' if errors.get(name) else 'false' }}"
+         aria-describedby="note-{{ name }}">
+  <p id="note-{{ name }}" class="note">
+    {% if errors.get(name) %}<span class="error"><strong>Problem:</strong> {{ errors[name] }}</span>
+    {% elif help %}{{ help }}{% endif %}
+  </p>
+</div>
+{%- endmacro %}
+
+{% macro select_field(name, label, values, errors, options, help="") -%}
+<div class="field{% if errors.get(name) %} has-error{% endif %}">
+  <label for="f-{{ name }}">{{ label }}</label>
+  <select id="f-{{ name }}" name="{{ name }}"
+          aria-invalid="{{ 'true' if errors.get(name) else 'false' }}"
+          aria-describedby="note-{{ name }}">
+    {% for value, text in options %}
+      <option value="{{ value }}"{% if values.get(name, '') == value %} selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+  </select>
+  <p id="note-{{ name }}" class="note">
+    {% if errors.get(name) %}<span class="error"><strong>Problem:</strong> {{ errors[name] }}</span>
+    {% elif help %}{{ help }}{% endif %}
+  </p>
+</div>
+{%- endmacro %}

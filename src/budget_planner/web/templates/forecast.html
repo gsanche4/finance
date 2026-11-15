@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Forecast · Budget{% endblock %}
+{% block content %}
+<h1>Forecast</h1>
+<p class="subtle hint">Income counts only the paychecks you have entered.</p>
+
+<form method="get" action="{{ url_for('forecast') }}" class="toolbar" id="forecast-form" novalidate>
+  <label for="months">Months ahead</label>
+  <input id="months" name="months" type="text" inputmode="numeric" size="3" value="{{ months_text }}">
+  <label for="by">Group by</label>
+  <select id="by" name="by">
+    <option value="month" {% if view.by == 'month' %}selected{% endif %}>Month</option>
+    <option value="check" {% if view.by == 'check' %}selected{% endif %}>Pay check</option>
+  </select>
+  <button type="submit" class="btn btn-plain">Show</button>
+</form>
+{% if problem %}<p class="error" role="alert" id="forecast-problem">{{ problem }}</p>{% endif %}
+
+{% set f = view.forecast %}
+<section class="card list-card">
+  <h2>By {{ 'pay check' if view.by == 'check' else 'month' }}: {{ view.date_range|period }}</h2>
+  {% if not f.rows and not f.overdue.amount %}
+    <p class="empty" id="forecast-empty">{% if view.by == 'check' %}No pay windows in this period. Add paychecks under Income.{% else %}Nothing in this period.{% endif %}</p>
+  {% else %}
+  <table class="data" id="forecast-table">
+    <thead><tr>
+      <th scope="col">Period</th><th scope="col" class="num">Income</th>
+      <th scope="col" class="num">Expenses</th><th scope="col" class="num">Net</th>
+    </tr></thead>
+    <tbody>
+    {% if f.overdue.amount > 0 %}
+      <tr class="overdue"><td>Overdue (unpaid)</td><td class="num"></td><td class="num">{{ f.overdue|dollars }}</td><td class="num"></td></tr>
+    {% endif %}
+    {% for row in f.rows %}
+      <tr>
+        <td>{{ row.date_range|period }}</td>
+        <td class="num">{{ row.income|dollars }}</td>
+        <td class="num">{{ row.expenses|dollars }}</td>
+        <td class="num{% if row.net.amount < 0 %} negative{% endif %}">{{ row.net|dollars }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr>
+      <th scope="row">Total</th>
+      <td class="num">{{ f.total_income|dollars }}</td>
+      <td class="num">{{ f.total_expenses|dollars }}</td>
+      <td class="num{% if f.total_net.amount < 0 %} negative{% endif %}">{{ f.total_net|dollars }}</td>
+    </tr></tfoot>
+  </table>
+  {% endif %}
+</section>
+{% endblock %}

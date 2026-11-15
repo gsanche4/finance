@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, field, select_field, post_button, icon %}
+{% block title %}{% if expense %}Edit {{ expense.merchant }}{% else %}Add expense{% endif %} · Budget{% endblock %}
+{% block content %}
+<h1>{% if expense %}Edit expense{% else %}Add expense{% endif %}</h1>
+
+{% if errors %}
+  <p class="callout callout-error" role="alert" id="form-errors">
+    Please fix {{ errors|length }} problem{{ 's' if errors|length != 1 }} below.
+  </p>
+{% endif %}
+
+<section class="card">
+  <form method="post" action="{{ here() }}" id="expense-form" enctype="multipart/form-data" novalidate>
+    {{ csrf() }}
+    <div class="form-grid">
+      {{ field('merchant', 'Merchant', values, errors, list_id='merchant-options',
+               help='Pick an existing merchant or type a new one. Rename merchants on the Merchants page.') }}
+      <datalist id="merchant-options">
+        {% for name in merchant_names %}<option value="{{ name }}"></option>{% endfor %}
+      </datalist>
+      {{ field('description', 'Description (optional)', values, errors) }}
+      {{ field('amount', 'Amount', values, errors, help='For example 12.50') }}
+      {{ field('category', 'Category', values, errors, list_id='category-options',
+               help='Pick an existing one or type a new one') }}
+      <datalist id="category-options">
+        {% for category in categories %}<option value="{{ category }}"></option>{% endfor %}
+      </datalist>
+      {{ select_field('card_id', 'Card', values, errors, card_options) }}
+      {{ select_field('frequency', 'How often', values, errors, frequency_options) }}
+      {{ field('start_date', 'First due date', values, errors, kind='date') }}
+      {{ field('end_date', 'Last due date (blank if it never ends)', values, errors, kind='date') }}
+      {% if expense %}
+        {{ field('paid_through', 'Paid through', values, errors, kind='date',
+                 help='The last due date you paid. Blank means this bill is not tracked yet.') }}
+      {% endif %}
+    </div>
+    <div class="field icon-field{% if errors.get('icon_file') %} has-error{% endif %}">
+      <label for="f-icon_file">Icon (optional)</label>
+      <div class="icon-row">
+        {{ icon(expense) if expense else '' }}
+        <input id="f-icon_file" name="icon_file" type="file" accept="image/png,image/jpeg,image/gif,image/webp"
+               aria-describedby="note-icon_file">
+      </div>
+      <p id="note-icon_file" class="note">
+        {% if errors.get('icon_file') %}<span class="error"><strong>Problem:</strong> {{ errors['icon_file'] }}</span>
+        {% else %}PNG, JPEG, GIF or WebP, up to 256 KB.{% endif %}
+      </p>
+      {% if expense and expense.icon %}
+        <label class="check"><input type="checkbox" name="remove_icon" value="1"> Remove the current icon</label>
+      {% endif %}
+    </div>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">{% if expense %}Save changes{% else %}Add expense{% endif %}</button>
+      <a class="btn btn-plain" href="{{ url_for('expenses') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+
+{% if expense %}
+  <section class="card" id="payments">
+    <h2>Payments</h2>
+    <p class="subtle">
+      {% if next_due %}Next due {{ next_due|short_date }}.{% else %}Nothing left to pay.{% endif %}
+      {% if expense.paid_through %}Paid through {{ expense.paid_through|short_date }}.
+      {% else %}Not tracked yet.{% endif %}
+    </p>
+    <div class="actions">
+      {% if next_due %}
+        {{ post_button(url_for('expense_paid', expense_id=expense.id), 'Mark paid', here(), 'paid', 'paid') }}
+      {% endif %}
+      {% if can_undo %}
+        {{ post_button(url_for('expense_undo', expense_id=expense.id), 'Undo last payment', here(), 'plain', 'undo') }}
+      {% endif %}
+      {% if not expense.paid_through and next_due %}
+        {{ post_button(url_for('expense_track', expense_id=expense.id), 'Start tracking this bill', here(), 'plain', 'track') }}
+      {% endif %}
+    </div>
+  </section>
+  <p><a class="btn btn-danger" id="delete-link" href="{{ url_for('expense_delete', expense_id=expense.id) }}">Delete this expense</a></p>
+{% endif %}
+{% endblock %}

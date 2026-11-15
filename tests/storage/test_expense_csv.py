@@ -9,6 +9,8 @@ from budget_planner.storage.expense_csv import (
     ExpenseCsvError,
     add_expense,
     delete_expense,
+    expense_row_errors,
+    parse_expense_row,
     expense_to_row,
     load_expenses,
     save_expenses,
@@ -25,7 +27,7 @@ ID_2 = "22222222-2222-4222-8222-222222222222"
 CARD_1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 CARD_2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 CARD_HEADER = HEADER.strip() + ",card_id\n"          # a file from before paid_through
-SAVED_HEADER = HEADER.strip() + ",card_id,paid_through\n"  # what saving writes now
+SAVED_HEADER = HEADER.strip() + ",card_id,paid_through,icon,merchant_id\n"  # what saving writes now
 
 
 def _row(
@@ -405,3 +407,141 @@ class TestPaidThroughColumn(CsvTestCase):
         add_expense(self.path, _create_expense())
 
         self.assertTrue(self.read().startswith(SAVED_HEADER))
+
+
+class TestExpenseRowErrors(unittest.TestCase):
+    GOOD = {
+        "id": ID_1, "start_date": "2026-10-06", "end_date": "", "frequency": "monthly",
+        "category": "utility", "merchant": "Phone Co", "description": "",
+        "amount": "35.00", "card_id": "", "paid_through": "",
+    }
+
+    def errors(self, **changes):
+        return expense_row_errors({**self.GOOD, **changes})
+
+    def test_a_good_row_has_no_errors(self):
+        self.assertEqual(self.errors(), {})
+
+    def test_every_bad_field_is_reported_at_once(self):
+        errors = self.errors(amount="abc", start_date="2026-13-01", merchant="", frequency="montly")
+
+        self.assertEqual(set(errors), {"amount", "start_date", "merchant", "frequency"})
+
+    def test_the_message_does_not_repeat_the_column_name(self):
+        self.assertEqual(self.errors(merchant="")["merchant"], "must not be blank")
+
+    def test_each_message_says_what_is_wrong(self):
+        self.assertIn("not a valid money amount", self.errors(amount="abc")["amount"])
+        self.assertIn("at most 2 decimal places", self.errors(amount="1.999")["amount"])
+        self.assertIn("not a valid PaymentFrequency", self.errors(frequency="montly")["frequency"])
+
+    def test_optional_fields_may_be_blank_but_not_wrong(self):
+        self.assertEqual(self.errors(end_date="", paid_through="", card_id=""), {})
+        self.assertIn("end_date", self.errors(end_date="soon"))
+        self.assertIn("paid_through", self.errors(paid_through="soon"))
+        self.assertIn("card_id", self.errors(card_id="nope"))
+
+    def test_a_blank_required_date_is_an_error(self):
+        self.assertIn("start_date", self.errors(start_date=""))
+
+    def test_a_rule_that_compares_two_fields_is_left_to_building_the_expense(self):
+        self.assertEqual(self.errors(start_date="2026-10-06", end_date="2026-10-01"), {})
+
+
+
+class TestIconColumn(unittest.TestCase):
+    ICON = "11111111-1111-4111-8111-111111111111.png"
+    ROW = {
+        "id": "22222222-2222-4222-8222-222222222222", "start_date": "2026-01-01",
+        "end_date": "", "frequency": "monthly", "category": "x", "merchant": "m",
+        "description": "", "amount": "1.00",
+    }
+
+    def test_a_row_without_an_icon_column_has_no_icon(self):
+        self.assertIsNone(parse_expense_row(self.ROW).icon)
+
+    def test_an_icon_name_is_read_and_written_back(self):
+        expense = parse_expense_row({**self.ROW, "icon": self.ICON})
+
+        self.assertEqual(expense.icon, self.ICON)
+        self.assertEqual(expense_to_row(expense)["icon"], self.ICON)
+
+    def test_a_blank_icon_is_written_as_blank(self):
+        self.assertEqual(expense_to_row(parse_expense_row(self.ROW))["icon"], "")
+
+    def test_a_name_that_points_elsewhere_is_rejected_loudly(self):
+        for bad in ["../secret.png", "/etc/passwd", "x.svg"]:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "icon"):
+                parse_expense_row({**self.ROW, "icon": bad})
+
+    def test_a_bad_icon_is_reported_beside_its_own_field(self):
+        self.assertIn("icon", expense_row_errors({**self.ROW, "icon": "../x.png"}))
+
+
+class TestMerchantIdColumn(unittest.TestCase):
+    MERCHANT = "44444444-4444-4444-8444-444444444444"
+    ROW = TestIconColumn.ROW
+
+    def test_a_row_without_the_column_has_no_merchant_link(self):
+        self.assertIsNone(parse_expense_row(self.ROW).merchant_id)
+
+    def test_the_link_is_read_and_written_back(self):
+        expense = parse_expense_row({**self.ROW, "merchant_id": self.MERCHANT})
+
+        self.assertEqual(str(expense.merchant_id), self.MERCHANT)
+        self.assertEqual(expense_to_row(expense)["merchant_id"], self.MERCHANT)
+
+    def test_no_link_is_written_as_blank(self):
+        self.assertEqual(expense_to_row(parse_expense_row(self.ROW))["merchant_id"], "")
+
+    def test_a_bad_link_is_reported_beside_its_own_field(self):
+        self.assertIn("merchant_id", expense_row_errors({**self.ROW, "merchant_id": "nope"}))
+
+
+class TestLinkedExpensesKeepNoCopyOfTheMerchant(unittest.TestCase):
+    """merchants.csv owns a linked expense's name and icon."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "expenses.csv"
+
+    def read_row(self):
+        import csv
+        with open(self.path, encoding="utf-8", newline="") as file:
+            return next(csv.DictReader(file))
+
+    def test_a_linked_expense_is_saved_with_blank_name_and_icon_cells(self):
+        from uuid import uuid4
+        icon = f"{uuid4()}.png"
+        save_expenses(self.path, [_create_expense(merchant="Gym", icon=icon, merchant_id=uuid4())])
+
+        row = self.read_row()
+        self.assertEqual((row["merchant"], row["icon"]), ("", ""))
+
+    def test_an_unlinked_expense_keeps_its_name_so_nothing_is_lost(self):
+        save_expenses(self.path, [_create_expense(merchant="Gym")])
+
+        self.assertEqual(self.read_row()["merchant"], "Gym")
+
+    def test_a_blank_name_loads_only_when_the_row_is_linked(self):
+        from uuid import uuid4
+        save_expenses(self.path, [_create_expense(merchant="Gym", merchant_id=uuid4())])
+        self.assertEqual(load_expenses(self.path)[0].merchant, "")
+
+        text = self.path.read_text(encoding="utf-8").replace(
+            self.read_row()["merchant_id"], ""
+        )
+        self.path.write_text(text, encoding="utf-8")
+        with self.assertRaises(ExpenseCsvError):
+            load_expenses(self.path)
+
+    def test_an_old_file_with_no_merchant_id_column_still_loads(self):
+        self.path.write_text(
+            "id,start_date,end_date,frequency,category,merchant,description,amount\n"
+            "11111111-1111-4111-8111-111111111111,2026-01-07,,monthly,utility,Phone,,35.00\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(load_expenses(self.path)[0].merchant, "Phone")

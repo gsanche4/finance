@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf %}
+{% block title %}Delete paycheck · Budget{% endblock %}
+{% block content %}
+<h1>Delete this paycheck?</h1>
+<section class="card">
+  <p>{{ paycheck.source }}, {{ paycheck.check_date|short_date }}, {{ paycheck.amount|dollars }}.
+    This cannot be undone.</p>
+  <form method="post" action="{{ here() }}" class="actions">
+    {{ csrf() }}
+    <button type="submit" class="btn btn-danger" id="confirm-delete">Delete paycheck</button>
+    <a class="btn btn-plain" href="{{ url_for('income') }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}

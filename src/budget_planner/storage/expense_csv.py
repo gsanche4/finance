@@ -8,6 +8,7 @@ from budget_planner.storage.csv_io import (
     cell,
     line_error,
     parse_field,
+    parse_icon_name,
     parse_optional_date,
     parse_required_date,
     parse_required_text,
@@ -16,15 +17,21 @@ from budget_planner.storage.csv_io import (
 )
 from budget_planner.storage.entity_list import added, removed, replaced
 
-# card_id and paid_through are optional when reading, so older files still
-# load. They are always written, so the first save upgrades an old file.
+# merchant, card_id, paid_through, icon and merchant_id are optional when
+# reading, so older files still load. They are always written, so the first
+# save upgrades an old file. A linked expense (it has a merchant_id) keeps its
+# name and icon in merchants.csv only, so its merchant and icon cells are blank.
 REQUIRED_COLUMNS = (
     "id", "start_date", "end_date", "frequency",
-    "category", "merchant", "description", "amount",
+    "category", "description", "amount",
 )
-EXPENSE_COLUMNS = REQUIRED_COLUMNS + ("card_id", "paid_through")
+EXPENSE_COLUMNS = (
+    "id", "start_date", "end_date", "frequency", "category", "merchant",
+    "description", "amount", "card_id", "paid_through", "icon", "merchant_id",
+)
 
 ExpenseCsvError = CsvDataError
+
 
 
 def parse_frequency(value: str) -> PaymentFrequency:
@@ -37,6 +44,52 @@ def _parse_optional_uuid(value: str) -> UUID | None:
     return UUID(value)
 
 
+_FIELD_PARSERS = {
+    "id": UUID,
+    "start_date": parse_required_date,
+    "end_date": parse_optional_date,
+    "frequency": parse_frequency,
+    "category": parse_required_text,
+    "merchant": str,
+    "amount": Money.from_str,
+    "card_id": _parse_optional_uuid,
+    "paid_through": parse_optional_date,
+    "icon": parse_icon_name,
+    "merchant_id": _parse_optional_uuid,
+}
+
+
+def expense_row_errors(row: dict) -> dict[str, str]:
+    """What is wrong with each field of a row, by column name.
+
+    Checks every field on its own, so a form can show all its mistakes at
+    once. Empty when every field is fine (rules that compare two fields, like
+    the end date coming after the start date, are checked when the Expense is
+    built).
+    """
+    errors = {}
+    try:
+        _merchant_name(row)
+    except ValueError as error:
+        errors["merchant"] = str(error).removeprefix("merchant: ")
+    for column, parse in _FIELD_PARSERS.items():
+        if column == "merchant":
+            continue
+        try:
+            parse_field(row, column, parse)
+        except ValueError as error:
+            errors[column] = str(error).removeprefix(f"{column}: ")
+    return errors
+
+
+def _merchant_name(row: dict) -> str:
+    """The name in the row; blank is fine only when a merchant record has it."""
+    name = cell(row, "merchant")
+    if not name and not cell(row, "merchant_id"):
+        raise ValueError("merchant: must not be blank")
+    return name
+
+
 def parse_expense_row(row: dict) -> Expense:
     return Expense(
         id=parse_field(row, "id", UUID),
@@ -44,11 +97,13 @@ def parse_expense_row(row: dict) -> Expense:
         end_date=parse_field(row, "end_date", parse_optional_date),
         frequency=parse_field(row, "frequency", parse_frequency),
         category=parse_field(row, "category", parse_required_text),
-        merchant=parse_field(row, "merchant", parse_required_text),
+        merchant=_merchant_name(row),
         description=cell(row, "description") or None,
         amount=parse_field(row, "amount", Money.from_str),
         card_id=parse_field(row, "card_id", _parse_optional_uuid),
         paid_through=parse_field(row, "paid_through", parse_optional_date),
+        icon=parse_field(row, "icon", parse_icon_name),
+        merchant_id=parse_field(row, "merchant_id", _parse_optional_uuid),
     )
 
 
@@ -87,14 +142,26 @@ def expense_to_row(expense: Expense) -> dict[str, str]:
         "paid_through": (
             expense.paid_through.isoformat() if expense.paid_through else ""
         ),
+        "icon": expense.icon or "",
+        "merchant_id": str(expense.merchant_id) if expense.merchant_id else "",
     }
+
+
+def _stored_row(expense: Expense) -> dict[str, str]:
+    """The row as saved: a linked expense leaves its merchant and icon cells
+    blank, because merchants.csv is where they live and they can never disagree."""
+    row = expense_to_row(expense)
+    if expense.merchant_id is not None:
+        row["merchant"] = ""
+        row["icon"] = ""
+    return row
 
 
 def save_expenses(csv_path, expenses: list[Expense]) -> None:
     write_rows(
         csv_path,
         EXPENSE_COLUMNS,
-        (expense_to_row(expense) for expense in expenses),
+        (_stored_row(expense) for expense in expenses),
     )
 
 

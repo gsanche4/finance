@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% from "macros.html" import post_button, icon %}
+{% block title %}Dashboard · Budget{% endblock %}
+{% block content %}
+<h1>Budget dashboard</h1>
+<p class="subtle" id="today">{{ view.today|long_date }}</p>
+
+<div class="grid">
+  <section class="card card-wide" aria-labelledby="upcoming-heading">
+    <h2 id="upcoming-heading">
+      Upcoming expenses
+      {% if view.overdue_count %}
+        <span class="badge badge-danger" id="overdue-count">{{ view.overdue_count }} overdue</span>
+      {% endif %}
+    </h2>
+
+    {% if view.untracked_count %}
+      <div class="callout" id="untracked-hint">
+        <p><strong>{{ view.untracked_count }} bill(s) aren't tracked yet</strong>, so a missed
+          payment won't show as overdue. They are marked "not tracked" below.</p>
+        <div class="actions">
+          {{ post_button(url_for('start_tracking_all'), 'Start tracking all', here(), 'primary', 'start-tracking') }}
+          <a class="btn btn-plain" href="{{ url_for('expenses', filter='untracked') }}">Show only these</a>
+        </div>
+        <p class="note">Starting counts every bill before today as paid. Afterwards, open a bill
+          and choose Undo to mark one unpaid.</p>
+      </div>
+    {% endif %}
+
+    {% if view.upcoming %}
+      <table class="data" id="upcoming">
+        <thead>
+          <tr>
+            <th scope="col">Merchant</th>
+            <th scope="col" class="hide-narrow">Category</th>
+            <th scope="col" class="num">Amount</th>
+            <th scope="col">Due</th>
+            <th scope="col">Status</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for row in view.upcoming %}
+          {% set expense = row.occurrence.expense %}
+          <tr class="expense-row{% if row.overdue %} overdue{% endif %}{% if row.in_window %} in-window{% endif %}">
+            <td>
+              <div class="merchant">
+                {{ icon(expense) }}
+                <div>
+                  <a href="{{ url_for('expense_edit', expense_id=expense.id) }}">{{ expense.merchant }}</a>
+                  {% if expense.description %}<span class="subtle block">{{ expense.description }}</span>{% endif %}
+                </div>
+              </div>
+            </td>
+            <td class="hide-narrow">{{ expense.category|titled }}</td>
+            <td class="num">{{ expense.amount|dollars }}</td>
+            <td>{{ row.occurrence.due_date|short_date }}</td>
+            <td>
+              {% if row.overdue %}<span class="badge badge-danger">OVERDUE</span>
+              {% elif row.in_window %}<span class="badge badge-warn">this pay window</span>{% endif %}
+              {% if not row.tracked %}<span class="badge badge-muted">not tracked</span>{% endif %}
+            </td>
+            <td class="actions-cell">
+              {{ post_button(url_for('expense_paid', expense_id=expense.id), 'Mark paid', here(), 'paid', 'paid') }}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Total</th>
+            <td class="hide-narrow"></td>
+            <td class="num">{{ view.upcoming_total|dollars }}</td>
+            <td colspan="3"></td>
+          </tr>
+        </tfoot>
+      </table>
+    {% else %}
+      <p class="empty" id="upcoming-empty">No expenses found.</p>
+    {% endif %}
+  </section>
+
+  <section class="card" id="pay-window" aria-labelledby="window-heading">
+    <h2 id="window-heading">Pay window</h2>
+    {% if view.pay_window.window %}
+      {% set w = view.pay_window.window %}
+      <p class="subtle">
+        {{ view.pay_window.first_day|short_date }} to {{ view.pay_window.last_day|short_date }}
+        ({{ w.date_range.days }} days)
+      </p>
+      <dl class="totals">
+        <dt>Income</dt><dd>{{ w.income|dollars }}</dd>
+        <dt>Expenses</dt><dd>{{ w.expenses_total|dollars }}</dd>
+        <dt>Take home</dt>
+        <dd class="strong{% if w.leftover.amount < 0 %} negative{% endif %}">{{ w.leftover|dollars }}</dd>
+      </dl>
+      {% if w.overdue %}
+        <p class="subtle" id="carried-note">
+          Expenses include {{ w.overdue_total|dollars }} overdue from before this window.
+        </p>
+      {% endif %}
+    {% else %}
+      <p class="empty">{{ view.pay_window.message }}</p>
+    {% endif %}
+  </section>
+
+  <section class="card" id="categories" aria-labelledby="categories-heading">
+    <h2 id="categories-heading">Spending by category</h2>
+    <p class="subtle">{{ view.month.start|month_year }}</p>
+    {% if view.categories %}
+      <table class="data">
+        <thead>
+          <tr>
+            <th scope="col">Category</th>
+            <th scope="col" class="num">Total</th>
+            <th scope="col" class="num">Share</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for row in view.categories %}
+          <tr class="category-row">
+            <td>
+              {{ row.category|titled }}
+              <meter min="0" max="100" value="{{ row.share }}" aria-label="{{ row.category|titled }} share"></meter>
+            </td>
+            <td class="num">{{ row.total|dollars }}</td>
+            <td class="num">{{ row.share|percent }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Total</th>
+            <td class="num">{{ view.categories_total|dollars }}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    {% else %}
+      <p class="empty">No expenses in this period.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

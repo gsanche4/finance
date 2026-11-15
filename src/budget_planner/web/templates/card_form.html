@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, field %}
+{% block title %}Rename {{ card.nickname }} · Budget{% endblock %}
+{% block content %}
+<h1>Rename card</h1>
+<section class="card">
+  <form method="post" action="{{ here() }}" id="card-form" novalidate>
+    {{ csrf() }}
+    {{ field('nickname', 'Nickname', values, errors) }}
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">Save</button>
+      <a class="btn btn-plain" href="{{ url_for('cards') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

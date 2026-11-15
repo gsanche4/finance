@@ -1,0 +1,48 @@
+{# One row of the expenses table. Also sent on its own after a cell is saved. #}
+{% from "macros.html" import post_button, icon %}
+{% macro cell(expense, field, label, value, display, kind, extra="") -%}
+<td class="cell{{ extra }}" data-field="{{ field }}" data-kind="{{ kind }}" data-label="{{ label }}"
+    data-value="{{ value }}" data-url="{{ url_for('expense_cell', expense_id=expense.id) }}"
+    tabindex="0" title="Click to edit">{{ display }}</td>
+{%- endmacro %}
+{% set expense = row.expense %}
+{% set back = page_url or here() %}
+{% set grouping = grouping|default('none') %}
+<tr class="expense-row{% if row.overdue %} overdue{% endif %}" data-id="{{ expense.id }}">
+  <td class="select-cell">
+    <input type="checkbox" name="ids" value="{{ expense.id }}" form="bulk-form"
+           aria-label="Select {{ expense.merchant }}">
+  </td>
+  <td class="cell merchant-cell" data-field="merchant" data-kind="merchant" data-label="Merchant"
+      data-value="{{ expense.merchant }}" data-url="{{ url_for('expense_cell', expense_id=expense.id) }}">
+    <div class="merchant">
+      <a href="{{ url_for('expense_edit', expense_id=expense.id) }}" class="icon-link" title="Edit all details and the icon">{{ icon(expense) }}</a>
+      <span class="cell-text" tabindex="0" title="Click to edit">{{ expense.merchant }}</span>
+    </div>
+  </td>
+  {{ cell(expense, 'description', 'Description', expense.description or '', expense.description or '', 'text', ' hide-narrow') }}
+  {% if grouping != 'category' %}{{ cell(expense, 'category', 'Category', expense.category, expense.category|titled, 'category', ' hide-narrow') }}{% endif %}
+  {% if grouping != 'card' %}{{ cell(expense, 'card_id', 'Card', expense.card_id or '', row.card_label|titled, 'card', ' hide-narrow') }}{% endif %}
+  {{ cell(expense, 'amount', 'Amount', expense.amount.amount, expense.amount|dollars, 'money', ' num') }}
+  {{ cell(expense, 'frequency', 'Repeats', expense.frequency.value, expense.frequency.value|titled, 'frequency', ' hide-narrow') }}
+  {{ cell(expense, 'start_date', 'First due date', expense.start_date.isoformat(), expense.start_date|short_date, 'date', ' hide-narrow hide-medium') }}
+  {{ cell(expense, 'end_date', 'Last due date', expense.end_date.isoformat() if expense.end_date else '', expense.end_date|short_date if expense.end_date else '', 'date', ' hide-narrow hide-medium') }}
+  <td>
+    {% if row.next_due %}{{ row.next_due|short_date }}
+      {% if row.overdue %}<span class="badge badge-danger">OVERDUE</span>{% endif %}
+    {% else %}<span class="subtle">ended</span>{% endif %}
+  </td>
+  {% if expense.paid_through %}
+    {{ cell(expense, 'paid_through', 'Paid through', expense.paid_through.isoformat(), expense.paid_through|short_date, 'date', ' hide-narrow') }}
+  {% else %}
+    <td class="cell hide-narrow" data-field="paid_through" data-kind="date" data-label="Paid through" data-value=""
+        data-url="{{ url_for('expense_cell', expense_id=expense.id) }}" tabindex="0" title="Click to edit"><span class="badge badge-muted">not tracked</span></td>
+  {% endif %}
+  <td class="actions-cell">
+    <a class="row-delete hide-narrow hide-medium" href="{{ url_for('expenses_delete', ids=expense.id) }}" data-action="delete-row"
+       aria-label="Delete {{ expense.merchant }}">Delete</a>
+    {% if row.next_due %}
+      {{ post_button(url_for('expense_paid', expense_id=expense.id), 'Mark paid', back, 'paid', 'paid') }}
+    {% endif %}
+  </td>
+</tr>

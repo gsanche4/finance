@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Income · Budget{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Income</h1>
+  <a class="btn btn-primary" id="add-paycheck" href="{{ url_for('paycheck_new') }}">Add paycheck</a>
+</div>
+<p class="subtle hint">Each paycheck starts a pay window on the dashboard. Only paychecks you enter count as income.</p>
+
+{% if not paychecks %}
+  <section class="card"><p class="empty" id="income-empty">No paychecks yet. Add your first one.</p></section>
+{% else %}
+<section class="card list-card">
+  <table class="data" id="income-table">
+    <thead>
+      <tr>
+        <th scope="col">Check date</th>
+        <th scope="col">Source</th>
+        <th scope="col" class="num">Amount</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for paycheck in paychecks %}
+        <tr>
+          <td>{{ paycheck.check_date|short_date }}</td>
+          <td>{{ paycheck.source }}</td>
+          <td class="num">{{ paycheck.amount|dollars }}</td>
+          <td class="actions-cell">
+            <a class="btn btn-plain" href="{{ url_for('paycheck_edit', paycheck_id=paycheck.id) }}">Edit</a>
+            <a class="row-delete" href="{{ url_for('paycheck_delete', paycheck_id=paycheck.id) }}" data-action="delete-paycheck"
+               aria-label="Delete {{ paycheck.source }} {{ paycheck.check_date|short_date }}">Delete</a>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

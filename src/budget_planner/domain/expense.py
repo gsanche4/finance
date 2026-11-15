@@ -20,6 +20,10 @@ class Expense:
     # the expense is treated as up to date as of today. A date before
     # start_date means "nothing paid yet, keep track" (for a bill already past due).
     paid_through: date | None = None
+    # File name of the picture shown beside the name (None = placeholder).
+    icon: str | None = None
+    # The merchant this is paid to (see merchant.py); None until linked.
+    merchant_id: UUID | None = None
 
     def __post_init__(self):
         if self.end_date is not None and self.end_date < self.start_date:

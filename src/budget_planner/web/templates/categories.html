@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Categories · Budget{% endblock %}
+{% block content %}
+<h1>Spending by category</h1>
+<form method="get" action="{{ url_for('categories') }}" class="toolbar" id="month-form" novalidate>
+  <a class="btn btn-plain" id="earlier" href="{{ url_for('categories', month=view.earlier.strftime('%Y-%m')) }}">← Earlier</a>
+  <label for="month">Month</label>
+  <input id="month" name="month" type="text" size="8" placeholder="YYYY-MM" value="{{ view.month.start.strftime('%Y-%m') }}">
+  <button type="submit" class="btn btn-plain">Show</button>
+  <a class="btn btn-plain" id="later" href="{{ url_for('categories', month=view.later.strftime('%Y-%m')) }}">Later →</a>
+</form>
+{% if problem %}<p class="error" role="alert" id="month-problem">{{ problem }}</p>{% endif %}
+
+<section class="card list-card">
+  <h2>{{ view.month|period }}</h2>
+  {% if view.rows %}
+  <table class="data" id="category-table">
+    <thead><tr>
+      <th scope="col">Category</th><th scope="col" class="num">Total</th><th scope="col" class="num">Share</th>
+    </tr></thead>
+    <tbody>
+    {% for row in view.rows %}
+      <tr class="category-row">
+        <td>{{ row.category|titled }}
+          <meter min="0" max="100" value="{{ row.share }}" aria-label="{{ row.category|titled }} share"></meter></td>
+        <td class="num">{{ row.total|dollars }}</td>
+        <td class="num">{{ row.share|percent }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row">Total</th><td class="num">{{ view.total|dollars }}</td><td></td></tr></tfoot>
+  </table>
+  {% else %}
+    <p class="empty" id="categories-empty">No expenses in this month.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "macros.html" import post_button %}
+{% block title %}Expenses · Budget{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Expenses</h1>
+  <a class="btn btn-primary" id="add-expense" href="{{ url_for('expense_new') }}">Add expense</a>
+</div>
+
+<div class="toolbar" aria-label="Options">
+  <span class="subtle">Group by</span>
+  {% for key, label in [('none', 'None'), ('category', 'Category'), ('card', 'Card')] %}
+    <a class="chip{% if view.grouping == key %} active{% endif %}"
+       href="{{ url_for('expenses', group=key if key != 'none' else none, filter='untracked' if view.only_untracked else none) }}"
+       {% if view.grouping == key %}aria-current="true"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  {% if view.untracked_count %}
+    <span class="sep"></span>
+    <a class="chip{% if view.only_untracked %} active{% endif %}" id="untracked-filter"
+       href="{{ url_for('expenses', group=view.grouping if view.grouping != 'none' else none, filter=none if view.only_untracked else 'untracked') }}">
+      Not tracked ({{ view.untracked_count }})</a>
+    {{ post_button(url_for('start_tracking_all'), 'Start tracking all', here(), 'plain', 'start-tracking') }}
+  {% endif %}
+  <span class="sep"></span>
+  <form id="bulk-form" method="get" action="{{ url_for('expenses_bulk') }}" class="inline">
+    <button type="submit" class="btn btn-plain" id="bulk-button" data-action="bulk">Change selected <span id="bulk-count"></span></button>
+    <button type="submit" class="btn btn-danger" id="delete-button" data-action="delete-selected"
+            formaction="{{ url_for('expenses_delete') }}">Delete selected</button>
+  </form>
+</div>
+<p class="subtle hint">Click any cell to edit it; Enter saves, Escape cancels. Tick rows to change several at once.</p>
+
+{% if not view.groups %}
+  <section class="card"><p class="empty" id="expenses-empty">
+    {% if view.only_untracked %}Every bill is tracked.{% elif view.total_count == 0 %}No expenses yet. Add your first one.{% else %}Nothing to show.{% endif %}
+  </p></section>
+{% endif %}
+
+<div id="expenses-root" data-csrf="{{ csrf_token() }}" data-next="{{ here() }}" data-group="{{ view.grouping }}">
+{% for group in view.groups %}
+  <section class="card list-card">
+    {% if group.title %}<h2>{{ group.title|titled }}</h2>{% endif %}
+    <div class="table-scroll">
+    <table class="data editable" id="expenses-{{ loop.index }}">
+      <thead>
+        <tr>
+          <th scope="col" class="select-cell"><input type="checkbox" class="select-all" aria-label="Select every expense in this table"></th>
+          <th scope="col">Merchant</th>
+          <th scope="col" class="hide-narrow">Description</th>
+          {% if view.grouping != 'category' %}<th scope="col" class="hide-narrow">Category</th>{% endif %}
+          {% if view.grouping != 'card' %}<th scope="col" class="hide-narrow">Card</th>{% endif %}
+          <th scope="col" class="num">Amount</th>
+          <th scope="col" class="hide-narrow">Repeats</th>
+          <th scope="col" class="hide-narrow hide-medium">First due</th>
+          <th scope="col" class="hide-narrow hide-medium">Last due</th>
+          <th scope="col">Next due</th>
+          <th scope="col" class="hide-narrow">Paid through</th>
+          <th scope="col"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in group.rows %}
+        {% with grouping=view.grouping %}{% include "expense_row.html" %}{% endwith %}
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+{% endfor %}
+</div>
+
+{# Choices the in-table editors offer (read by static/expenses.js). #}
+<select hidden id="options-card">
+  {% for value, text in card_options %}<option value="{{ value }}">{{ text }}</option>{% endfor %}
+</select>
+<select hidden id="options-frequency">
+  {% for value, text in frequency_options %}<option value="{{ value }}">{{ text }}</option>{% endfor %}
+</select>
+<datalist id="merchant-options">
+  {% for name in merchant_names %}<option value="{{ name }}"></option>{% endfor %}
+</datalist>
+<datalist id="category-options">
+  {% for category in categories %}<option value="{{ category }}"></option>{% endfor %}
+</datalist>
+<script src="{{ url_for('static', filename='expenses.js') }}" defer></script>
+{% endblock %}

@@ -9,3 +9,6 @@ data/*.csv
 !data/cards.example.csv
 !data/paychecks.example.csv
 CLAUDE.md
+data/icons/
+
+data/backups/

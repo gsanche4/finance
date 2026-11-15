@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf %}
+{% block title %}Change {{ chosen|length }} expenses · Budget{% endblock %}
+{% block content %}
+{% set plural = 's' if chosen|length != 1 else '' %}
+<h1>Change {{ chosen|length }} expense{{ plural }}</h1>
+
+{% if errors %}
+  <p class="callout callout-error" role="alert" id="form-errors">
+    {{ errors.get('form') or 'Please fix the problems below. Nothing was changed.' }}
+  </p>
+{% endif %}
+
+{% macro row(name, label, kind='text', options=none, help='') %}
+<div class="bulk-field field{% if errors.get(name) %} has-error{% endif %}">
+  <label class="check bulk-tick">
+    <input type="checkbox" name="change_{{ name }}" value="1"{% if name in ticked %} checked{% endif %}>
+    Change {{ label }}
+  </label>
+  {% if options is not none %}
+    <select name="{{ name }}" aria-label="New {{ label }}">
+      {% for value, text in options %}<option value="{{ value }}"{% if values.get(name, '') == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+    </select>
+  {% else %}
+    <input name="{{ name }}" type="{{ kind }}" value="{{ values.get(name, '') }}" autocomplete="off"
+           aria-label="New {{ label }}"{% if name == 'category' %} list="category-options"{% elif name == 'merchant' %} list="merchant-options"{% endif %}
+           {% if name == 'amount' %} inputmode="decimal"{% endif %}>
+  {% endif %}
+  <p class="note">
+    {% if errors.get(name) %}<span class="error"><strong>Problem:</strong> {{ errors[name] }}</span>{% elif help %}{{ help }}{% endif %}
+  </p>
+</div>
+{% endmacro %}
+
+<section class="card">
+  <h2>Choose what to change</h2>
+  <p class="subtle">Tick a field to set it to the value beside it on every selected expense
+    (typing in a field ticks it for you). Fields left unticked stay as they are.</p>
+  <form method="post" action="{{ url_for('expenses_bulk') }}" id="bulk-edit-form" novalidate>
+    {{ csrf() }}
+    {% for expense in chosen %}<input type="hidden" name="ids" value="{{ expense.id }}">{% endfor %}
+    <div class="form-grid">
+      {{ row('merchant', 'merchant') }}
+      {{ row('description', 'description', help='Leave blank to clear it.') }}
+      {{ row('category', 'category') }}
+      {{ row('card_id', 'card', options=card_options) }}
+      {{ row('amount', 'amount', help='For example 12.50') }}
+      {{ row('frequency', 'how often', options=frequency_options) }}
+      {{ row('start_date', 'first due date', kind='date') }}
+      {{ row('end_date', 'last due date', kind='date', help='Leave blank so it never ends.') }}
+      {{ row('paid_through', 'paid through', kind='date', help='Leave blank to stop tracking.') }}
+    </div>
+    <datalist id="merchant-options">
+      {% for name in merchant_names %}<option value="{{ name }}"></option>{% endfor %}
+    </datalist>
+    <datalist id="category-options">
+      {% for category in categories %}<option value="{{ category }}"></option>{% endfor %}
+    </datalist>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">Apply to {{ chosen|length }} expense{{ plural }}</button>
+      <a class="btn btn-plain" href="{{ url_for('expenses') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+
+<section class="card list-card">
+  <h2>Selected expenses</h2>
+  <table class="data" id="selected">
+    <thead><tr><th scope="col">Merchant</th><th scope="col" class="hide-narrow">Category</th><th scope="col">Card now</th><th scope="col" class="num">Amount</th></tr></thead>
+    <tbody>
+      {% for expense in chosen %}
+        <tr>
+          <td><a href="{{ url_for('expense_edit', expense_id=expense.id) }}">{{ expense.merchant }}</a></td>
+          <td class="hide-narrow">{{ expense.category|titled }}</td>
+          <td>{{ labels[expense.id]|titled }}</td>
+          <td class="num">{{ expense.amount|dollars }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+<script src="{{ url_for('static', filename='bulk.js') }}" defer></script>
+{% endblock %}
