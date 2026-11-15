@@ -226,7 +226,7 @@ class TestDeletingPaychecks(WebTestCase):
         response, html = self.get_page(f"/income/delete?ids={FIRST}&ids={SECOND}")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Delete 2 paychecks?", visible_text(html))
+        self.assertIn("Delete 2 Paychecks?", visible_text(html))
         self.assertEqual(len(load_paychecks(self.paychecks_path)), 2)
 
     def test_confirming_deletes_only_the_chosen_ones(self):

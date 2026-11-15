@@ -21,11 +21,18 @@ def groups_of(html):
 
 
 class ForecastPageTests(WebTestCase):
+    def test_the_page_is_called_cash_flow_in_the_menu_and_heading(self):
+        _, html = self.get_page("/forecast")
+
+        self.assertIn("<h1>Cash flow</h1>", html)
+        self.assertIn("Cash flow · Budget", html)
+        self.assertNotIn("Forecast", visible_text(html))
+
     def test_it_opens_on_twelve_months_by_pay_check(self):
         _, html = self.get_page("/forecast")
         text = visible_text(html)
 
-        self.assertIn("By pay check: 11/13/26 to 11/12/27", text)
+        self.assertIn("By Pay Check: 11/13/26 to 11/12/27", text)
         self.assertIn('id="months" name="months" type="text" inputmode="numeric" size="3" value="12"', html)
         self.assertEqual("11/10/26 to 11/23/26", rows_of(html)[2][0].lstrip("▸ "))
 
@@ -117,7 +124,7 @@ class ForecastPageTests(WebTestCase):
 
     def test_unknown_grouping_falls_back_to_pay_check(self):
         _, html = self.get_page("/forecast?by=zzz")
-        self.assertIn("By pay check", visible_text(html))
+        self.assertIn("By Pay Check", visible_text(html))
 
     def test_by_check_without_paychecks_explains(self):
         self.paychecks_path.write_text("id,source,check_date,amount\n", encoding="utf-8")

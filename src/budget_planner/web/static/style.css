@@ -15,7 +15,7 @@
   --ok-bg: #e6f6ea;
   --hover: rgba(127, 127, 127, 0.12);
   --scrim: rgba(0, 0, 0, 0.5);
-  --tint: rgba(127, 127, 127, 0.05);
+  --tint: rgba(127, 127, 127, 0.14);
   --radius-card: 10px;
   --radius-control: 8px;
   --radius-small: 6px;
@@ -266,7 +266,8 @@ table.editable .col-actions { width: 100px; }
 .outflow { color: var(--danger); }
 /* A line behind a pivot row: same table, same columns, so income sits under Income. */
 .detail-line td { background: var(--tint); font-size: 0.9rem; }
-.detail-line td:first-child { padding-left: 32px; }
+.detail-line td:first-child { padding-left: 28px; box-shadow: inset 3px 0 0 var(--accent); }
+.pivot-row[aria-expanded="true"] td { font-weight: 700; }
 .detail-line.detail-income td { color: var(--subtle); }
 .draft-row .cell-input { min-width: 110px; }
 
@@ -282,3 +283,9 @@ table.editable .col-actions { width: 100px; }
 dialog { width: min(420px, calc(100% - 32px)); padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); color: var(--text); }
 dialog::backdrop { background: var(--scrim); }
 dialog h2 { display: block; margin-bottom: 12px; }
+
+/* Sortable column headers: the whole label is the link; the arrow shows the sorted one. */
+.sort-link { color: inherit; text-decoration: none; white-space: nowrap; }
+.sort-link:hover { color: var(--text); }
+.sort-arrow { display: inline-block; min-width: 1em; margin-left: 4px; font-size: 0.7em; color: var(--accent); }
+th[aria-sort] .sort-link { color: var(--text); }

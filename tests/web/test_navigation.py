@@ -18,7 +18,7 @@ class TestMainMenu(WebTestCase):
 
         self.assertEqual(
             [text for text, _, _ in links(html, "Main")],
-            ["Dashboard", "Expenses", "Income", "Forecast", "Manage"],
+            ["Dashboard", "Expenses", "Income", "Cash flow", "Manage"],
         )
 
     def test_manage_is_the_current_entry_on_each_page_under_it(self):

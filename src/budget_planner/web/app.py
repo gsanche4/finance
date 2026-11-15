@@ -55,14 +55,14 @@ def create_app(
     @app.errorhandler(404)
     def not_found(error):
         return render_template(
-            "error.html", title="Page not found",
+            "error.html", title="Page Not Found",
             message="There is no page at that address.",
         ), 404
 
     @app.errorhandler(403)
     def forbidden(error):
         return render_template(
-            "error.html", title="That request was refused",
+            "error.html", title="That Request Was Refused",
             message="Your session may have expired, or the request did not "
                     "come from this app. Go back to the page, reload it, and "
                     "try again.",
@@ -71,7 +71,7 @@ def create_app(
     @app.errorhandler(413)
     def too_large(error):
         return render_template(
-            "error.html", title="That upload is too large",
+            "error.html", title="That Upload Is Too Large",
             message="Icons can be up to 256 KB. Go back and pick a smaller picture.",
         ), 413
 

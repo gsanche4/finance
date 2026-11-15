@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "macros.html" import csrf %}
-{% block title %}Delete {{ chosen|length }} expenses · Budget{% endblock %}
+{% block title %}Delete {{ chosen|length }} Expenses · Budget{% endblock %}
 {% block content %}
-<h1>Delete {{ chosen|length }} expense{{ 's' if chosen|length != 1 }}?</h1>
+<h1>Delete {{ chosen|length }} Expense{{ 's' if chosen|length != 1 }}?</h1>
 <section class="card">
   <p>This cannot be undone.</p>
   <table class="data" id="to-delete">

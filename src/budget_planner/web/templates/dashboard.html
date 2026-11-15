@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% from "macros.html" import post_button, icon %}
+{% from "macros.html" import post_button, icon, outflow %}
 {% block title %}Dashboard · Budget{% endblock %}
 {% block content %}
-<h1>Budget dashboard</h1>
+<h1>Budget Dashboard</h1>
 <p class="subtle" id="today">{{ view.today|long_date }}</p>
 
 <div class="grid">
   <section class="card" aria-labelledby="upcoming-heading">
     <h2 id="upcoming-heading">
-      Upcoming expenses
+      Upcoming Expenses
       {% if view.overdue_count %}
         <span class="badge badge-danger" id="overdue-count">{{ view.overdue_count }} overdue</span>
       {% endif %}
@@ -82,7 +82,7 @@
 
   <div class="side">
   <section class="card" id="pay-window" aria-labelledby="window-heading">
-    <h2 id="window-heading">Pay window</h2>
+    <h2 id="window-heading">Pay Window</h2>
     {% if view.pay_window.window %}
       {% set w = view.pay_window.window %}
       <p class="subtle">
@@ -91,7 +91,7 @@
       </p>
       <dl class="totals">
         <dt>Income</dt><dd>{{ w.income|dollars }}</dd>
-        <dt>Expenses</dt><dd>{{ w.expenses_total|dollars }}</dd>
+        <dt>Expenses</dt><dd>{{ outflow(w.expenses_total) }}</dd>
         <dt>Take home</dt>
         <dd class="strong{% if w.leftover.amount < 0 %} negative{% endif %}">{{ w.leftover|dollars }}</dd>
       </dl>
@@ -100,13 +100,14 @@
           Expenses include {{ w.overdue_total|dollars }} overdue from before this window.
         </p>
       {% endif %}
+      <p class="actions"><a class="btn btn-plain" id="see-forecast" href="{{ url_for('forecast') }}">View cash flow</a></p>
     {% else %}
       <p class="empty">{{ view.pay_window.message }}</p>
     {% endif %}
   </section>
 
   <section class="card" id="categories" aria-labelledby="categories-heading">
-    <h2 id="categories-heading">Spending by category</h2>
+    <h2 id="categories-heading">Spending by Category</h2>
     <p class="subtle">{{ view.month.start|month_year }}</p>
     {% if view.categories %}
       <table class="data">

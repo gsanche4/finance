@@ -177,7 +177,7 @@ def register_pages(app: Flask) -> None:
     @app.errorhandler(DataError)
     def data_error(error):
         return render_template(
-            "error.html", title="Could not load your data", message=str(error)
+            "error.html", title="Could Not Load Your Data", message=str(error)
         ), 500
 
     @app.route("/")
@@ -196,6 +196,8 @@ def register_pages(app: Flask) -> None:
             _expenses(), _cards(), _today(), grouping,
             only_untracked=request.args.get("filter") == "untracked",
             finished=request.args.get("finished") == "1",
+            sort=request.args.get("sort", ""),
+            direction=request.args.get("dir", "asc"),
         )
         cards = _cards()
         return render_template(
@@ -215,6 +217,7 @@ def register_pages(app: Flask) -> None:
     # ---- adding, editing, deleting -------------------------------------------
 
     def _form_page(expense: Expense | None, values, errors, status=200):
+        values = {**values, "category": titled(values.get("category", ""))}   # as the tables show it
         cards = _cards()
         categories = _category_names()
         card_options = [("", "(no card)")] + [
@@ -234,7 +237,7 @@ def register_pages(app: Flask) -> None:
         if request.method == "GET":
             return _form_page(None, blank_form_values(), {})
 
-        expense, errors, values = check_form(request.form, _cards())
+        expense, errors, values = check_form(request.form, _cards(), categories=_category_names())
         if expense is None or errors:
             return _form_page(None, values, errors, status=400)
         # A new bill is watched from today: it is not flagged for the past.
@@ -249,7 +252,7 @@ def register_pages(app: Flask) -> None:
         if request.method == "GET":
             return _form_page(expense, form_values_for(expense), {})
 
-        updated, errors, values = check_form(request.form, _cards(), expense_id)
+        updated, errors, values = check_form(request.form, _cards(), expense_id, _category_names())
         if updated is None or errors:
             return _form_page(expense, values, errors, status=400)
         updated = keep_hidden_fields(updated, expense)
@@ -280,7 +283,8 @@ def register_pages(app: Flask) -> None:
         expense = _find(_expenses(), expense_id)
         cards = _cards()
         updated, problem = edit_cell(
-            expense, request.form.get("field", ""), request.form.get("value", ""), cards
+            expense, request.form.get("field", ""), request.form.get("value", ""), cards,
+            _category_names(),
         )
         if updated is None:
             return problem, 400, {"Content-Type": "text/plain; charset=utf-8"}
@@ -329,7 +333,8 @@ def register_pages(app: Flask) -> None:
         ticked = {f for f in BULK_LABELS if request.form.get(f"change_{f}")}
         values = {f: request.form.get(f, "").strip() for f in BULK_LABELS}
         everything, errors = bulk_change(
-            _expenses(), {e.id for e in chosen}, {f: values[f] for f in ticked}, cards
+            _expenses(), {e.id for e in chosen}, {f: values[f] for f in ticked}, cards,
+            _category_names(),
         )
         if everything is None:
             return _bulk_page(chosen, cards, errors, values, ticked, status=400)

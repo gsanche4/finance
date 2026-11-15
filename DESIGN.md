@@ -46,6 +46,16 @@ Rules:
 - Text on a solid `--accent` fill uses `var(--bg)` (passes contrast in both themes).
 - Colour is never the only signal: overdue rows also say "OVERDUE", expenses carry a
   minus sign (`−$`), errors are prefixed "Problem:".
+- **The sign follows the sum.** A minus sign and red mean "this is being subtracted from
+  something", so they appear only where expenses sit next to income in a calculation: the
+  Pay window card's Expenses line (income − expenses = take home) and every row, detail line
+  and total of the Cash flow page (Income, Expenses, Net). There an expense is red with a real
+  minus (`−$50.00`, the shared `outflow` macro in `macros.html`), income is plain, and a
+  negative net or take home uses `.negative`. Zero stays plain.
+  A plain list or total of expenses has nothing to subtract from, so its amounts are
+  **plain positive numbers**: Upcoming expenses, Spending by category, the Expenses page,
+  and every amount field or cell you type into. Do not mark those red or negative.
+  Quick test: is this number about to be subtracted from income? Yes → `outflow`; no → `|dollars`.
 - No gradients are used; do not add any.
 - Hover and detail-row backgrounds use `--hover` and `--tint` (translucent grey, so they work in both themes).
 
@@ -70,8 +80,18 @@ Rules:
 
 - Keep text blocks short; this app has no long prose. Forms and notes stay within their
   card (max line ≈ 70 characters).
+- **Headings and page titles are Title Case** ("Budget Dashboard", "Spending by Category",
+  "Upcoming Expenses", "Delete 2 Expenses?", the browser tab title too): capitalize every word
+  except short articles, conjunctions and prepositions (a, an, the, and, or, by, for, in, of,
+  to) that are not first. Names that come from data go through `titled`. Buttons, field labels
+  and notes stay sentence case ("Add expense", "Start tracking all").
 - Only the page title is `h1`; card titles are `h2`; do not skip levels or restyle `h3`+.
 - Capitalization is display-only (the `titled` filter); do not change stored data to style it.
+  **One display rule everywhere:** a category (or card, merchant) is shown with `titled` in
+  tables, forms, suggestion lists and cell editors alike, so the page never shows "Health" in
+  one place and "health" in another. Typing a category that matches a saved one ignoring case
+  files the expense under the *saved* spelling (`canonical_category`), so there is never a
+  second spelling.
 - **Rule:** use only these steps: `--text-xs 0.8rem`, `--text-sm 0.9rem`, `--text-md 1rem`,
   `--text-lg 1.1rem`, `--text-xl 1.6rem`; `.strong` may stay 1.15rem as the single "figure" size.
 
@@ -162,7 +182,7 @@ bottom margin when cards stack in a form page. Do not nest cards.
 
 ### Navigation
 Two levels, both in `base.html` / `macros.html`:
-- **Main menu (5 entries, in this order):** Dashboard, Expenses, Income, Forecast, Manage.
+- **Main menu (5 entries, in this order):** Dashboard, Expenses, Income, Cash flow, Manage.
   Keep it at five or fewer; each label is one word. Daily-use pages go here; set-up lists do
   not. `Manage` opens the first tab (Categories) and stays highlighted on every page under it
   (`manage_endpoints` in `base.html`). Add a page by adding its endpoint(s) to that entry's
@@ -204,9 +224,18 @@ row separators, uppercase 0.8rem `--subtle` header, `tfoot` bold. Numbers: class
   Finished shows only those. A state that hides records must be a visible switch with a count,
   never a hidden toggle. Anything still owed, even on an ended expense, stays in Active
   and overdue.
+- **Sortable tables (Expenses):** every column that has a sensible order is a header link
+  (`.sort-link`): click to sort ascending, click again for descending; the sorted header is
+  brighter with a ▲/▼ (`aria-sort` is set). The Expenses table opens sorted by merchant, A to Z. Rows with no value for the column (no end date,
+  nothing paid yet) go last either way; ties break by merchant. The sort lives in the address
+  (`?sort=amount&dir=desc`) and every other link on the page (grouping, Active/Finished)
+  keeps it (`ExpensesView.params`). Sorting applies inside each group. Do not sort in the
+  browser; the server does it so reloads and links agree.
+- **Cash flow detail lines** are visibly lighter than the period rows: a stronger `--tint`,
+  an accent rail at the left edge, muted income lines, and the opened period row in bold.
 - **Row actions:** checkbox column `.select-cell` + toolbar "Change / Delete selected";
   no per-row Delete column. Row-level destructive links use `.row-delete`.
-- **Pivot (Forecast):** `.pivot-row` is clickable (`tabindex=0`, Enter/Space, `aria-expanded`),
+- **Pivot (Cash flow page, `/forecast`):** `.pivot-row` is clickable (`tabindex=0`, Enter/Space, `aria-expanded`),
   `.chev` marks it. Its detail is **more rows of the same table** (`tr.detail-line`,
   `data-group`, hidden until opened; 0.9rem, `--tint` background), never a nested table, so
   every amount sits in its own column: income under Income, bills under Expenses, nothing
@@ -238,6 +267,8 @@ label, and tables of checkboxes have a "select all".
 - Use a colour token (`var(--…)`) for every colour, and check both themes.
 - Reuse `.card`, `.btn*`, `.badge*`, `.field`, `table.data`, `.num` before writing CSS.
 - Show state with colour **and** words/symbols.
+- Use `outflow` only for an expense that is being subtracted from income (pay window, cash
+  flow); everywhere else format an expense with `|dollars`.
 - Test a new page at desktop, phone (≈375px) and dark mode, on fake data, never the real files.
 - Put every state-changing action in a POST form with the CSRF macro.
 - Keep scripts in `static/*.js`; render with Jinja escaping.

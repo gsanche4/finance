@@ -20,7 +20,7 @@
         <a href="{{ url_for('income') }}"
            {% if request.endpoint in ('income', 'paychecks_delete') %}aria-current="page"{% endif %}>Income</a>
         <a href="{{ url_for('forecast') }}"
-           {% if request.endpoint == 'forecast' %}aria-current="page"{% endif %}>Forecast</a>
+           {% if request.endpoint == 'forecast' %}aria-current="page"{% endif %}>Cash flow</a>
         <a href="{{ url_for('categories') }}"
            {% if request.endpoint in manage_endpoints %}aria-current="page"{% endif %}>Manage</a>
       </nav>

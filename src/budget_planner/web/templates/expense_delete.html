@@ -3,7 +3,7 @@
 {% block title %}Delete {{ expense.merchant }} · Budget{% endblock %}
 {% block content %}
 <section class="card" role="alert">
-  <h1>Delete {{ expense.merchant }}?</h1>
+  <h1>Delete {{ expense.merchant|titled }}?</h1>
   <p>{{ expense.merchant }}{% if expense.description %} ({{ expense.description }}){% endif %},
      {{ expense.amount|dollars }}, {{ expense.frequency.value|titled }}. This cannot be undone.</p>
   <form method="post" action="{{ here() }}" class="actions">

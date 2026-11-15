@@ -1,13 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Forecast · Budget{% endblock %}
-{% macro outflow(amount) -%}
-  {%- if amount.amount > 0 %}<span class="outflow">−{{ amount|dollars }}</span>{% else %}{{ amount|dollars }}{% endif -%}
-{%- endmacro %}
+{% from "macros.html" import outflow %}
+{% block title %}Cash flow · Budget{% endblock %}
 {% macro net(amount) -%}
   <span{% if amount.amount < 0 %} class="negative"{% endif %}>{{ amount|dollars }}</span>
 {%- endmacro %}
 {% block content %}
-<h1>Forecast</h1>
+<h1>Cash flow</h1>
 
 <form method="get" action="{{ url_for('forecast') }}" class="toolbar" id="forecast-form" novalidate>
   <label for="months">Months ahead</label>
@@ -42,7 +40,7 @@
 {% endmacro %}
 
 <section class="card list-card" id="forecast-root">
-  <h2>By {{ 'pay check' if view.by == 'check' else 'month' }}: {{ view.date_range|period }}</h2>
+  <h2>By {{ 'Pay Check' if view.by == 'check' else 'Month' }}: {{ view.date_range|period }}</h2>
   {% if not f.rows and not f.overdue.amount %}
     <p class="empty" id="forecast-empty">{% if view.by == 'check' %}No pay windows in this period. Add paychecks under Income.{% else %}Nothing in this period.{% endif %}</p>
   {% else %}

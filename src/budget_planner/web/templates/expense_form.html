@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "macros.html" import csrf, field, select_field, post_button %}
-{% block title %}{% if expense %}Edit {{ expense.merchant }}{% else %}Add expense{% endif %} · Budget{% endblock %}
+{% block title %}{% if expense %}Edit {{ expense.merchant }}{% else %}Add Expense{% endif %} · Budget{% endblock %}
 {% block content %}
-<h1>{% if expense %}Edit expense{% else %}Add expense{% endif %}</h1>
+<h1>{% if expense %}Edit Expense{% else %}Add Expense{% endif %}</h1>
 
 {% if errors %}
   <p class="callout callout-error" role="alert" id="form-errors">
@@ -24,7 +24,7 @@
       {{ field('category', 'Category', values, errors, list_id='category-options',
                help='Pick an existing one or type a new one') }}
       <datalist id="category-options">
-        {% for category in categories %}<option value="{{ category }}"></option>{% endfor %}
+        {% for category in categories %}<option value="{{ category|titled }}"></option>{% endfor %}
       </datalist>
       {{ select_field('card_id', 'Card', values, errors, card_options) }}
       {{ select_field('frequency', 'How often', values, errors, frequency_options) }}

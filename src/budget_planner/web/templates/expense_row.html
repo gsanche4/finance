@@ -21,7 +21,7 @@
     </div>
   </td>
   {{ cell(expense, 'description', 'Description', expense.description or '', expense.description or '', 'text', ' hide-narrow') }}
-  {% if grouping != 'category' %}{{ cell(expense, 'category', 'Category', expense.category, expense.category|titled, 'category', ' hide-narrow') }}{% endif %}
+  {% if grouping != 'category' %}{{ cell(expense, 'category', 'Category', expense.category|titled, expense.category|titled, 'category', ' hide-narrow') }}{% endif %}
   {% if grouping != 'card' %}{{ cell(expense, 'card_id', 'Card', expense.card_id or '', row.card_label|titled, 'card', ' hide-narrow') }}{% endif %}
   {{ cell(expense, 'amount', 'Amount', expense.amount.amount, expense.amount|dollars, 'money', ' num') }}
   {{ cell(expense, 'frequency', 'Repeats', expense.frequency.value, expense.frequency.value|titled, 'frequency', ' hide-narrow') }}

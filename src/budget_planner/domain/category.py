@@ -19,6 +19,18 @@ def same_category(a: str, b: str) -> bool:
     return a.strip().casefold() == b.strip().casefold()
 
 
+def canonical_category(text: str, known: list[str]) -> str:
+    """The spelling already in use when `text` matches a known category ignoring case.
+
+    So typing "Health" when the saved name is "health" files the expense under
+    the existing category instead of making a second spelling.
+    """
+    for name in known:
+        if same_category(text, name):
+            return name
+    return text
+
+
 def category_counts(
     expenses: list[Expense], extra_names: list[str]
 ) -> list[CategoryCount]:

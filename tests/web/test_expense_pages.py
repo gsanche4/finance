@@ -31,16 +31,16 @@ class TestExpensesPage(WebTestCase):
         self.assertEqual(self.response.status_code, 200)
         self.assertIn("<h1>Expenses</h1>", self.html)
 
-    def test_expenses_are_listed_soonest_next_due_first(self):
+    def test_expenses_are_listed_alphabetically_by_merchant_to_start_with(self):
         rows = table_rows(self.html, "expenses-1")
 
         self.assertEqual(
             [r["cells"][1] for r in rows[1:]],
-            ["NJCLASS", "Dentist", "Gym", "Phone Co"],
+            ["Dentist", "Gym", "NJCLASS", "Phone Co"],
         )
 
     def test_each_row_shows_its_details(self):
-        row = table_rows(self.html, "expenses-1")[2]["cells"]     # Dentist
+        row = table_rows(self.html, "expenses-1")[1]["cells"]     # Dentist
 
         self.assertEqual(row[3], "Health")
         self.assertEqual(row[5], "$50.00")
@@ -49,7 +49,7 @@ class TestExpensesPage(WebTestCase):
         self.assertEqual(row[9], "11/15/26")        # next due
 
     def test_the_overdue_bill_is_marked(self):
-        row = table_rows(self.html, "expenses-1")[1]
+        row = table_rows(self.html, "expenses-1")[3]                  # NJCLASS
 
         self.assertIn("overdue", row["class"])
         self.assertIn("OVERDUE", row["cells"][9])
@@ -57,8 +57,8 @@ class TestExpensesPage(WebTestCase):
     def test_it_shows_what_each_bill_has_been_paid_through_or_that_it_is_not_tracked(self):
         rows = table_rows(self.html, "expenses-1")
 
-        self.assertEqual(rows[1]["cells"][10], "10/07/26")
-        self.assertEqual(rows[2]["cells"][10], "not tracked")
+        self.assertEqual(rows[3]["cells"][10], "10/07/26")            # NJCLASS
+        self.assertEqual(rows[1]["cells"][10], "not tracked")         # Dentist
 
     def test_each_merchant_links_to_its_edit_page(self):
         self.assertIn(f'href="/expenses/{DENTIST}"', self.html)
@@ -149,7 +149,7 @@ class TestAddExpense(WebTestCase):
         _, html = self.get_page("/expenses/new")
 
         for category in ("fitness", "health", "loan", "utility"):
-            self.assertIn(f'<option value="{category}">', html)
+            self.assertIn(f'<option value="{category.title()}">', html)
 
     def test_it_offers_the_cards_and_no_card(self):
         self.cards_path.write_text(f"id,nickname\n{TRAVEL},Travel card\n", encoding="utf-8")
@@ -253,7 +253,7 @@ class TestEditExpense(WebTestCase):
 
         self.assertEqual(values["merchant"], "Dentist")
         self.assertEqual(values["amount"], "50.00")
-        self.assertEqual(values["category"], "health")
+        self.assertEqual(values["category"], "Health")
         self.assertEqual(values["frequency"], "monthly")
         self.assertEqual(values["start_date"], "2026-01-15")
 

@@ -6,16 +6,31 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from budget_planner.domain.card import Card, card_label
+from budget_planner.domain.category import canonical_category
 from budget_planner.domain.confirmation import first_unconfirmed, is_overdue
 from budget_planner.domain.expense import Expense
 from budget_planner.domain.expense_occurrence import ExpenseOccurrence
+from budget_planner.domain.payment_frequency import PaymentFrequency
 from budget_planner.storage.expense_csv import (
     expense_row_errors,
     expense_to_row,
     parse_expense_row,
 )
 
-GROUPINGS = ("none", "category", "card")
+GROUPINGS = ("none", "category", "card", "merchant")
+# What a header can sort by: key -> value of one row (None sorts last, either way).
+SORTS = {
+    "merchant": lambda r: r.expense.merchant.casefold(),
+    "category": lambda r: r.expense.category.casefold(),
+    "card": lambda r: r.card_label.casefold(),
+    "amount": lambda r: r.expense.amount.amount,
+    "repeats": lambda r: list(PaymentFrequency).index(r.expense.frequency),
+    "first": lambda r: r.expense.start_date,
+    "last": lambda r: r.expense.end_date,
+    "next": lambda r: r.next_due,
+    "paid": lambda r: r.expense.paid_through,
+}
+DEFAULT_SORT = "merchant"
 FORM_FIELDS = (
     "merchant", "description", "amount", "category", "card_id",
     "frequency", "start_date", "end_date", "paid_through",
@@ -51,6 +66,31 @@ class ExpensesView:
     total_count: int
     finished: bool             # showing only the finished ones
     finished_count: int
+    sort: str = DEFAULT_SORT
+    direction: str = "asc"
+
+    def params(self, **changes) -> dict:
+        """The page's address options for this view, with `changes` applied.
+
+        Options at their default are left out, and a change to None removes one,
+        so every link on the page keeps the grouping, side and sort you are on.
+        """
+        current = {
+            "group": self.grouping if self.grouping != "none" else None,
+            "filter": "untracked" if self.only_untracked else None,
+            "finished": "1" if self.finished else None,
+            "sort": self.sort if (self.sort, self.direction) != (DEFAULT_SORT, "asc") else None,
+            "dir": self.direction if (self.sort, self.direction) != (DEFAULT_SORT, "asc") else None,
+        }
+        current.update(changes)
+        return {key: value for key, value in current.items() if value is not None}
+
+    def sort_params(self, key: str) -> dict:
+        """The options for clicking a column header: sort by it, or flip it if it is the one sorted."""
+        flipped = "desc" if (self.sort == key and self.direction == "asc") else "asc"
+        if (key, flipped) == (DEFAULT_SORT, "asc"):
+            return self.params(sort=None, dir=None)
+        return self.params(sort=key, dir=flipped)
 
 
 def expense_row(expense: Expense, cards: list[Card], today: date) -> ExpenseRow:
@@ -66,9 +106,14 @@ def expense_row(expense: Expense, cards: list[Card], today: date) -> ExpenseRow:
     )
 
 
-def _sort_key(row: ExpenseRow):
-    # Soonest first (overdue come first); expenses with nothing left go last.
-    return (row.next_due is None, row.next_due or date.max, row.expense.merchant.casefold())
+def _sorted(rows: list[ExpenseRow], sort: str, direction: str) -> list[ExpenseRow]:
+    """Rows ordered by a column; ties by merchant; rows with no value for it come last."""
+    key = SORTS[sort]
+    by_merchant = sorted(rows, key=lambda r: r.expense.merchant.casefold())
+    with_value = [r for r in by_merchant if key(r) is not None]
+    without = [r for r in by_merchant if key(r) is None]
+    with_value.sort(key=key, reverse=(direction == "desc"))
+    return with_value + without
 
 
 def expenses_view(
@@ -78,9 +123,15 @@ def expenses_view(
     grouping: str = "none",
     only_untracked: bool = False,
     finished: bool = False,
+    sort: str = DEFAULT_SORT,
+    direction: str = "asc",
 ) -> ExpensesView:
     if grouping not in GROUPINGS:
         grouping = "none"
+    if sort not in SORTS:
+        sort, direction = DEFAULT_SORT, "asc"
+    if direction not in ("asc", "desc"):
+        direction = "asc"
 
     rows = [expense_row(expense, cards, today) for expense in expenses]
     untracked_count = sum(
@@ -93,14 +144,18 @@ def expenses_view(
         rows = [r for r in rows if r.finished]
     else:
         rows = [r for r in rows if not r.finished]
-    rows.sort(key=_sort_key)
+    rows = _sorted(rows, sort, direction)
 
     if grouping == "none":
         groups = [ExpenseGroup("", rows)] if rows else []
     else:
         keyed: dict[str, list[ExpenseRow]] = {}
         for row in rows:
-            key = row.expense.category if grouping == "category" else row.card_label
+            key = {
+                "category": row.expense.category,
+                "card": row.card_label,
+                "merchant": row.expense.merchant,
+            }[grouping]
             keyed.setdefault(key, []).append(row)
         groups = [ExpenseGroup(title, keyed[title]) for title in sorted(keyed, key=str.casefold)]
 
@@ -112,6 +167,8 @@ def expenses_view(
         total_count=len(expenses),
         finished=finished,
         finished_count=finished_count,
+        sort=sort,
+        direction=direction,
     )
 
 
@@ -130,6 +187,7 @@ def check_form(
     form: Mapping[str, str],
     cards: list[Card],
     expense_id: UUID | None = None,
+    categories: list[str] | None = None,
 ) -> tuple[Expense | None, dict[str, str], dict[str, str]]:
     """Turn submitted form text into an Expense.
 
@@ -138,6 +196,7 @@ def check_form(
     show again in the form.
     """
     values = {name: form.get(name, "").strip() for name in FORM_FIELDS}
+    values["category"] = canonical_category(values["category"], categories or [])
     row = {"id": str(expense_id or uuid4()), **values}
 
     errors = expense_row_errors(row)
@@ -182,7 +241,8 @@ def keep_hidden_fields(updated: Expense, original: Expense) -> Expense:
 
 
 def edit_cell(
-    expense: Expense, field: str, value: str, cards: list[Card]
+    expense: Expense, field: str, value: str, cards: list[Card],
+    categories: list[str] | None = None,
 ) -> tuple[Expense | None, str]:
     """Change one field of an expense: (new expense, "") or (None, problem).
 
@@ -193,7 +253,7 @@ def edit_cell(
         return None, "that column cannot be edited"
     values = form_values_for(expense)
     values[field] = value
-    updated, errors, _ = check_form(values, cards, expense.id)
+    updated, errors, _ = check_form(values, cards, expense.id, categories)
     if updated is None:
         return None, errors.get(field) or next(iter(errors.values()))
     return keep_hidden_fields(updated, expense), ""
@@ -204,6 +264,7 @@ def bulk_change(
     ids: set[UUID],
     changes: dict[str, str],
     cards: list[Card],
+    categories: list[str] | None = None,
 ) -> tuple[list[Expense] | None, dict[str, str]]:
     """Set the given fields on the chosen expenses.
 
@@ -219,7 +280,7 @@ def bulk_change(
     for expense in expenses:
         if expense.id in ids:
             for field, value in changes.items():
-                updated, problem = edit_cell(expense, field, value, cards)
+                updated, problem = edit_cell(expense, field, value, cards, categories)
                 if updated is None:
                     errors.setdefault(field, f"{problem} (for {expense.merchant})")
                 else:

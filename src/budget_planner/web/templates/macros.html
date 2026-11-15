@@ -84,3 +84,8 @@
 <td class="cell name-cell" data-url="{{ url }}" data-value="{{ value }}" data-label="{{ label }}"
     tabindex="0" title="Click to rename">{{ display }}</td>
 {%- endmacro %}
+
+{# Money going out: red with a minus sign, so it reads as negative everywhere (zero stays plain). #}
+{% macro outflow(amount) -%}
+  {%- if amount.amount > 0 %}<span class="outflow">−{{ amount|dollars }}</span>{% else %}{{ amount|dollars }}{% endif -%}
+{%- endmacro %}

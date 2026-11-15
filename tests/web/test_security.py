@@ -58,7 +58,7 @@ class TestChangesNeedTheToken(WebTestCase):
     def test_a_refused_request_gets_a_friendly_page_with_the_security_headers(self):
         response = self.paid(data={})
 
-        self.assertIn("That request was refused", response.get_data(as_text=True))
+        self.assertIn("That Request Was Refused", response.get_data(as_text=True))
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
 
     def test_every_change_is_refused_without_a_token(self):

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import csrf %}
-{% block title %}Delete {{ card.nickname }} · Budget{% endblock %}
+{% block title %}Delete {{ card.nickname|titled }} · Budget{% endblock %}
 {% block content %}
 <h1>Delete {{ card.nickname|titled }}?</h1>
 <section class="card">

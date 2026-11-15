@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% from "macros.html" import post_button %}
 {% block title %}Expenses · Budget{% endblock %}
+{% macro sort_th(key, label, classes="") %}
+  <th scope="col" class="{{ classes }}"{% if view.sort == key %} aria-sort="{{ 'ascending' if view.direction == 'asc' else 'descending' }}"{% endif %}>
+    <a class="sort-link" href="{{ url_for('expenses', **view.sort_params(key)) }}">{{ label }}<span class="sort-arrow" aria-hidden="true">{% if view.sort == key %}{{ '▲' if view.direction == 'asc' else '▼' }}{% endif %}</span></a>
+  </th>
+{% endmacro %}
 {% block content %}
 <div class="page-head">
   <h1>Expenses</h1>
@@ -9,22 +14,22 @@
 
 <div class="toolbar" aria-label="Options">
   <a class="chip{% if not view.finished %} active{% endif %}" id="active-toggle"
-     href="{{ url_for('expenses', group=view.grouping if view.grouping != 'none' else none) }}"
+     href="{{ url_for('expenses', **view.params(finished=none)) }}"
      {% if not view.finished %}aria-current="true"{% endif %}>Active</a>
   <a class="chip{% if view.finished %} active{% endif %}" id="finished-toggle"
-     href="{{ url_for('expenses', group=view.grouping if view.grouping != 'none' else none, finished='1') }}"
+     href="{{ url_for('expenses', **view.params(finished='1')) }}"
      {% if view.finished %}aria-current="true"{% endif %}>Finished ({{ view.finished_count }})</a>
   <span class="sep"></span>
   <span class="subtle">Group by</span>
-  {% for key, label in [('none', 'None'), ('category', 'Category'), ('card', 'Card')] %}
+  {% for key, label in [('none', 'None'), ('category', 'Category'), ('card', 'Card'), ('merchant', 'Merchant')] %}
     <a class="chip{% if view.grouping == key %} active{% endif %}"
-       href="{{ url_for('expenses', group=key if key != 'none' else none, filter='untracked' if view.only_untracked else none, finished='1' if view.finished else none) }}"
+       href="{{ url_for('expenses', **view.params(group=key if key != 'none' else none)) }}"
        {% if view.grouping == key %}aria-current="true"{% endif %}>{{ label }}</a>
   {% endfor %}
   {% if view.untracked_count and not view.finished %}
     <span class="sep"></span>
     <a class="chip{% if view.only_untracked %} active{% endif %}" id="untracked-filter"
-       href="{{ url_for('expenses', group=view.grouping if view.grouping != 'none' else none, filter=none if view.only_untracked else 'untracked') }}">
+       href="{{ url_for('expenses', **view.params(filter=none if view.only_untracked else 'untracked')) }}">
       Not tracked ({{ view.untracked_count }})</a>
     {{ post_button(url_for('start_tracking_all'), 'Start tracking all', here(), 'plain', 'start-tracking') }}
   {% endif %}
@@ -51,16 +56,16 @@
       <thead>
         <tr>
           <th scope="col" class="select-cell"><input type="checkbox" class="select-all" aria-label="Select every expense in this table"></th>
-          <th scope="col" class="col-merchant">Merchant</th>
+          {{ sort_th('merchant', 'Merchant', 'col-merchant') }}
           <th scope="col" class="hide-narrow">Description</th>
-          {% if view.grouping != 'category' %}<th scope="col" class="hide-narrow col-category">Category</th>{% endif %}
-          {% if view.grouping != 'card' %}<th scope="col" class="hide-narrow col-card">Card</th>{% endif %}
-          <th scope="col" class="num col-amount">Amount</th>
-          <th scope="col" class="hide-narrow col-repeats">Repeats</th>
-          <th scope="col" class="hide-narrow hide-medium col-date">First due</th>
-          <th scope="col" class="hide-narrow hide-medium col-date">Last due</th>
-          <th scope="col" class="col-next">Next due</th>
-          <th scope="col" class="hide-narrow col-paid">Paid through</th>
+          {% if view.grouping != 'category' %}{{ sort_th('category', 'Category', 'hide-narrow col-category') }}{% endif %}
+          {% if view.grouping != 'card' %}{{ sort_th('card', 'Card', 'hide-narrow col-card') }}{% endif %}
+          {{ sort_th('amount', 'Amount', 'num col-amount') }}
+          {{ sort_th('repeats', 'Repeats', 'hide-narrow col-repeats') }}
+          {{ sort_th('first', 'First due', 'hide-narrow hide-medium col-date') }}
+          {{ sort_th('last', 'Last due', 'hide-narrow hide-medium col-date') }}
+          {{ sort_th('next', 'Next due', 'col-next') }}
+          {{ sort_th('paid', 'Paid through', 'hide-narrow col-paid') }}
           <th scope="col" class="col-actions"><span class="sr-only">Actions</span></th>
         </tr>
       </thead>

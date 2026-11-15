@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "macros.html" import csrf %}
-{% block title %}Change {{ chosen|length }} expenses · Budget{% endblock %}
+{% block title %}Change {{ chosen|length }} Expenses · Budget{% endblock %}
 {% block content %}
 {% set plural = 's' if chosen|length != 1 else '' %}
-<h1>Change {{ chosen|length }} expense{{ plural }}</h1>
+<h1>Change {{ chosen|length }} Expense{{ plural }}</h1>
 
 {% if errors %}
   <p class="callout callout-error" role="alert" id="form-errors">
@@ -33,7 +33,7 @@
 {% endmacro %}
 
 <section class="card">
-  <h2>Choose what to change</h2>
+  <h2>Choose What to Change</h2>
   <p class="subtle">Tick a field to set it to the value beside it on every selected expense
     (typing in a field ticks it for you). Fields left unticked stay as they are.</p>
   <form method="post" action="{{ url_for('expenses_bulk') }}" id="bulk-edit-form" novalidate>
@@ -54,7 +54,7 @@
       {% for name in merchant_names %}<option value="{{ name }}"></option>{% endfor %}
     </datalist>
     <datalist id="category-options">
-      {% for category in categories %}<option value="{{ category }}"></option>{% endfor %}
+      {% for category in categories %}<option value="{{ category|titled }}"></option>{% endfor %}
     </datalist>
     <div class="actions">
       <button type="submit" class="btn btn-primary">Apply to {{ chosen|length }} expense{{ plural }}</button>
@@ -64,7 +64,7 @@
 </section>
 
 <section class="card list-card">
-  <h2>Selected expenses</h2>
+  <h2>Selected Expenses</h2>
   <table class="data" id="selected">
     <thead><tr><th scope="col">Merchant</th><th scope="col" class="hide-narrow">Category</th><th scope="col">Card now</th><th scope="col" class="num">Amount</th></tr></thead>
     <tbody>

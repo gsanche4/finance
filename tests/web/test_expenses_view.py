@@ -33,10 +33,10 @@ class TestExpensesView(WebTestCase):
     def merchants(self, view):
         return [[r.expense.merchant for r in g.rows] for g in view.groups]
 
-    def test_ungrouped_it_is_one_list_soonest_next_due_first(self):
+    def test_ungrouped_it_is_one_list_by_merchant_name(self):
         view = self.view()
 
-        self.assertEqual(self.merchants(view), [["NJCLASS", "Dentist", "Gym", "Phone Co"]])
+        self.assertEqual(self.merchants(view), [["Dentist", "Gym", "NJCLASS", "Phone Co"]])
         self.assertEqual(view.groups[0].title, "")
 
     def test_each_row_knows_its_next_due_date_and_whether_it_is_overdue(self):

@@ -357,7 +357,7 @@ class TestBulkPages(WebTestCase):
         self.assertEqual(response.status_code, 200)
         names = [r["cells"][0] for r in table_rows(html, "selected")[1:]]
         self.assertEqual(names, ["Dentist", "Gym"])
-        self.assertIn("Change 2 expenses", html)
+        self.assertIn("Change 2 Expenses", html)
         for field in ("merchant", "description", "category", "card_id", "amount",
                       "frequency", "start_date", "end_date", "paid_through"):
             with self.subTest(field=field):
@@ -469,7 +469,7 @@ class TestDeleteFromTheTable(WebTestCase):
     def test_it_lists_what_will_be_deleted_and_deletes_nothing_yet(self):
         response, html = self.get_page(f"/expenses/delete?ids={DENTIST}&ids={GYM}")
 
-        self.assertIn("Delete 2 expenses?", html)
+        self.assertIn("Delete 2 Expenses?", html)
         self.assertIn("This cannot be undone.", visible_text(html))
         self.assertEqual(len(self.load()), 4)
 

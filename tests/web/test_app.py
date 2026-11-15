@@ -94,6 +94,28 @@ class TestDashboardPage(WebTestCase):
         self.assertIn("Loan $66.99 36.8%", text)
         self.assertIn("Health $50.00 27.5%", text)
 
+    def test_a_list_of_expenses_is_plain_positive_because_nothing_is_subtracted(self):
+        html = self.html
+
+        self.assertNotIn("outflow", html.split('id="pay-window"')[0])        # the upcoming table
+        self.assertNotIn("outflow", html.split('id="categories"')[1])        # the category summary
+        self.assertNotIn("−$", html.split('id="categories"')[1])
+
+    def test_the_pay_windows_expenses_are_negative_because_they_come_out_of_income(self):
+        html = self.html
+
+        self.assertIn('<span class="outflow">−$146.98</span>', html)
+
+    def test_income_and_take_home_are_not_styled_as_money_out(self):
+        text = visible_text(self.html)
+
+        self.assertIn("Income $1,200.00", text)
+        self.assertIn("Take home $1,053.02", text)
+
+    def test_the_pay_window_links_to_the_cash_flow_page(self):
+        self.assertIn('id="see-forecast" href="/forecast"', self.html)
+        self.assertIn("View cash flow", visible_text(self.html))
+
     def test_every_table_header_says_what_it_heads(self):
         self.assertIn('scope="col"', self.html)
 
@@ -151,7 +173,7 @@ class TestBrokenData(WebTestCase):
         response, html = self.get_page("/")
 
         self.assertEqual(response.status_code, 500)
-        self.assertIn("Could not load your data", html)
+        self.assertIn("Could Not Load Your Data", html)
         self.assertIn("line 2", html)
 
     def test_the_error_page_does_not_leak_a_stack_trace(self):
@@ -167,7 +189,7 @@ class TestBrokenData(WebTestCase):
         response, html = self.get_page("/")
 
         self.assertEqual(response.status_code, 500)
-        self.assertIn("Could not load your data", html)
+        self.assertIn("Could Not Load Your Data", html)
 
     def test_a_broken_paychecks_file_shows_the_error_page(self):
         self.paychecks_path.write_text("id,source\n", encoding="utf-8")
@@ -247,7 +269,7 @@ class TestOtherPages(WebTestCase):
         response, html = self.get_page("/nowhere")
 
         self.assertEqual(response.status_code, 404)
-        self.assertIn("Page not found", html)
+        self.assertIn("Page Not Found", html)
         self.assertIn("Back to the dashboard", html)
 
     def test_the_stylesheet_is_served(self):
