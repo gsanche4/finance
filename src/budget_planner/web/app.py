@@ -17,7 +17,7 @@ from budget_planner.web.security import (
 
 def create_app(
     csv_path, cards_path, paychecks_path, today=date.today, secret_key=None,
-    icons_dir=None, merchants_path=None,
+    icons_dir=None, merchants_path=None, categories_path=None,
 ) -> Flask:
     """The web app, reading the three data files.
 
@@ -40,6 +40,7 @@ def create_app(
         SESSION_COOKIE_HTTPONLY=True,
         ICONS_DIR=icons_dir or Path(csv_path).parent / "icons",
         MERCHANTS_PATH=merchants_path or Path(csv_path).parent / "merchants.csv",
+        CATEGORIES_PATH=categories_path or Path(csv_path).parent / "categories.csv",
         # Room for one icon plus the form; bigger requests are refused early.
         MAX_CONTENT_LENGTH=MAX_ICON_BYTES + 64 * 1024,
     )

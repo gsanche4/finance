@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf %}
+{% block title %}Delete {{ chosen|length }} paychecks · Budget{% endblock %}
+{% block content %}
+<h1>Delete {{ chosen|length }} paycheck{{ 's' if chosen|length != 1 }}?</h1>
+<section class="card">
+  <p>This cannot be undone.</p>
+  <table class="data" id="to-delete">
+    <thead><tr><th scope="col">Check date</th><th scope="col">Source</th><th scope="col" class="num">Amount</th></tr></thead>
+    <tbody>
+      {% for paycheck in chosen %}
+        <tr>
+          <td>{{ paycheck.check_date|short_date }}</td>
+          <td>{{ paycheck.source|titled }}</td>
+          <td class="num">{{ paycheck.amount|dollars }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="{{ url_for('paychecks_delete') }}" class="actions">
+    {{ csrf() }}
+    {% for paycheck in chosen %}<input type="hidden" name="ids" value="{{ paycheck.id }}">{% endfor %}
+    <button type="submit" class="btn btn-danger" id="confirm-delete">Delete {{ chosen|length }} paycheck{{ 's' if chosen|length != 1 }}</button>
+    <a class="btn btn-plain" href="{{ url_for('income') }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}

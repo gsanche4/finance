@@ -1,37 +1,45 @@
 {% extends "base.html" %}
+{% from "macros.html" import csrf, field %}
 {% block title %}Categories · Budget{% endblock %}
 {% block content %}
-<h1>Spending by category</h1>
-<form method="get" action="{{ url_for('categories') }}" class="toolbar" id="month-form" novalidate>
-  <a class="btn btn-plain" id="earlier" href="{{ url_for('categories', month=view.earlier.strftime('%Y-%m')) }}">← Earlier</a>
-  <label for="month">Month</label>
-  <input id="month" name="month" type="text" size="8" placeholder="YYYY-MM" value="{{ view.month.start.strftime('%Y-%m') }}">
-  <button type="submit" class="btn btn-plain">Show</button>
-  <a class="btn btn-plain" id="later" href="{{ url_for('categories', month=view.later.strftime('%Y-%m')) }}">Later →</a>
-</form>
-{% if problem %}<p class="error" role="alert" id="month-problem">{{ problem }}</p>{% endif %}
+<h1>Categories</h1>
+<p class="subtle hint">A category groups expenses. Typing a new one on an expense creates it too.</p>
 
-<section class="card list-card">
-  <h2>{{ view.month|period }}</h2>
-  {% if view.rows %}
-  <table class="data" id="category-table">
-    <thead><tr>
-      <th scope="col">Category</th><th scope="col" class="num">Total</th><th scope="col" class="num">Share</th>
-    </tr></thead>
-    <tbody>
-    {% for row in view.rows %}
-      <tr class="category-row">
-        <td>{{ row.category|titled }}
-          <meter min="0" max="100" value="{{ row.share }}" aria-label="{{ row.category|titled }} share"></meter></td>
-        <td class="num">{{ row.total|dollars }}</td>
-        <td class="num">{{ row.share|percent }}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-    <tfoot><tr><th scope="row">Total</th><td class="num">{{ view.total|dollars }}</td><td></td></tr></tfoot>
-  </table>
-  {% else %}
-    <p class="empty" id="categories-empty">No expenses in this month.</p>
-  {% endif %}
+<section class="card">
+  <h2>Add a category</h2>
+  <form method="post" action="{{ url_for('categories') }}" id="add-category-form" novalidate>
+    {{ csrf() }}
+    {{ field('name', 'Name', values, errors) }}
+    <div class="actions"><button type="submit" class="btn btn-primary">Add category</button></div>
+  </form>
 </section>
+
+{% if not rows %}
+  <section class="card"><p class="empty" id="categories-empty">No categories yet.</p></section>
+{% else %}
+<section class="card list-card">
+  <table class="data" id="categories-table">
+    <thead>
+      <tr>
+        <th scope="col">Category</th>
+        <th scope="col" class="num">Expenses</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.name|titled }}</td>
+          <td class="num">{{ row.count }}</td>
+          <td class="actions-cell">
+            <a class="btn btn-plain" href="{{ url_for('category_rename', name=row.name) }}">Rename</a>
+            <a class="row-delete" href="{{ url_for('category_delete', name=row.name) }}" data-action="delete-category"
+               aria-label="Delete {{ row.name|titled }}">Delete</a>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
 {% endblock %}

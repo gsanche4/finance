@@ -1,0 +1,15 @@
+{# One paycheck row. Also sent on its own after a cell is saved. #}
+{% macro cell(paycheck, field, label, value, display, kind, extra="") -%}
+<td class="cell{{ extra }}" data-field="{{ field }}" data-kind="{{ kind }}" data-label="{{ label }}"
+    data-value="{{ value }}" data-url="{{ url_for('paycheck_cell', paycheck_id=paycheck.id) }}"
+    tabindex="0" title="Click to edit">{{ display }}</td>
+{%- endmacro %}
+<tr class="paycheck-row" data-id="{{ paycheck.id }}">
+  <td class="select-cell">
+    <input type="checkbox" name="ids" value="{{ paycheck.id }}" form="bulk-form"
+           aria-label="Select {{ paycheck.source }} {{ paycheck.check_date|short_date }}">
+  </td>
+  {{ cell(paycheck, 'check_date', 'Check date', paycheck.check_date.isoformat(), paycheck.check_date|short_date, 'date') }}
+  {{ cell(paycheck, 'source', 'Source', paycheck.source, paycheck.source|titled, 'text') }}
+  {{ cell(paycheck, 'amount', 'Amount', paycheck.amount.amount, paycheck.amount|dollars, 'money', ' num') }}
+</tr>

@@ -58,25 +58,6 @@
 </section>
 
 {% if expense %}
-  <section class="card" id="payments">
-    <h2>Payments</h2>
-    <p class="subtle">
-      {% if next_due %}Next due {{ next_due|short_date }}.{% else %}Nothing left to pay.{% endif %}
-      {% if expense.paid_through %}Paid through {{ expense.paid_through|short_date }}.
-      {% else %}Not tracked yet.{% endif %}
-    </p>
-    <div class="actions">
-      {% if next_due %}
-        {{ post_button(url_for('expense_paid', expense_id=expense.id), 'Mark paid', here(), 'paid', 'paid') }}
-      {% endif %}
-      {% if can_undo %}
-        {{ post_button(url_for('expense_undo', expense_id=expense.id), 'Undo last payment', here(), 'plain', 'undo') }}
-      {% endif %}
-      {% if not expense.paid_through and next_due %}
-        {{ post_button(url_for('expense_track', expense_id=expense.id), 'Start tracking this bill', here(), 'plain', 'track') }}
-      {% endif %}
-    </div>
-  </section>
   <p><a class="btn btn-danger" id="delete-link" href="{{ url_for('expense_delete', expense_id=expense.id) }}">Delete this expense</a></p>
 {% endif %}
 {% endblock %}

@@ -1,4 +1,4 @@
-"""The Income pages: list, add, edit, delete paychecks."""
+"""The Income page: a table edited in place, rows added and deleted from it."""
 
 from uuid import UUID
 
@@ -7,17 +7,20 @@ from flask import Flask, abort, redirect, render_template, request, url_for
 from budget_planner.domain.paycheck import Paycheck
 from budget_planner.storage.paycheck_csv import (
     add_paycheck,
-    delete_paycheck,
+    save_paychecks,
     update_paycheck,
 )
 from budget_planner.web.income import (
-    blank_form_values,
+    FORM_FIELDS,
     check_form,
-    form_values_for,
+    describe_errors,
+    edit_cell,
     newest_first,
 )
 from budget_planner.web.messages import add_message
 from budget_planner.web.pages import _paychecks, _write_to
+
+TEXT = {"Content-Type": "text/plain; charset=utf-8"}
 
 
 def _find_paycheck(paycheck_id: UUID) -> Paycheck:
@@ -31,44 +34,57 @@ def _describe(paycheck: Paycheck) -> str:
     return f"{paycheck.source} on {paycheck.check_date:%m/%d/%y}"
 
 
-def register_income_pages(app: Flask) -> None:
-    def _form_page(paycheck, values, errors, status=200):
-        return render_template(
-            "paycheck_form.html", paycheck=paycheck, values=values, errors=errors
-        ), status
+def _chosen(source) -> list[Paycheck]:
+    ids = set()
+    for text in source.getlist("ids"):
+        try:
+            ids.add(UUID(text))
+        except ValueError:
+            pass
+    return [p for p in _paychecks() if p.id in ids]
 
+
+def register_income_pages(app: Flask) -> None:
     @app.route("/income")
     def income():
         return render_template("income.html", paychecks=newest_first(_paychecks()))
 
-    @app.route("/income/new", methods=["GET", "POST"])
-    def paycheck_new():
-        if request.method == "GET":
-            return _form_page(None, blank_form_values(), {})
-        paycheck, errors, values = check_form(request.form)
+    @app.post("/income/add")
+    def paycheck_add():
+        """Save a row typed into the table; answers with the new row's id or the problem."""
+        paycheck, errors, _ = check_form({name: request.form.get(name, "") for name in FORM_FIELDS})
         if paycheck is None:
-            return _form_page(None, values, errors, 400)
+            return describe_errors(errors), 400, TEXT
         _write_to("PAYCHECKS_PATH", add_paycheck, paycheck)
         add_message(f"Added paycheck: {_describe(paycheck)}.")
-        return redirect(url_for("income"))
+        return str(paycheck.id), 200, TEXT
 
-    @app.route("/income/<uuid:paycheck_id>", methods=["GET", "POST"])
-    def paycheck_edit(paycheck_id):
+    @app.post("/income/<uuid:paycheck_id>/cell")
+    def paycheck_cell(paycheck_id):
+        """Change one field from the table; answers with the row to show."""
         paycheck = _find_paycheck(paycheck_id)
-        if request.method == "GET":
-            return _form_page(paycheck, form_values_for(paycheck), {})
-        updated, errors, values = check_form(request.form, paycheck_id)
+        updated, problem = edit_cell(
+            paycheck, request.form.get("field", ""), request.form.get("value", "")
+        )
         if updated is None:
-            return _form_page(paycheck, values, errors, 400)
+            return problem, 400, TEXT
         _write_to("PAYCHECKS_PATH", update_paycheck, updated)
-        add_message(f"Saved paycheck: {_describe(updated)}.")
-        return redirect(url_for("income"))
+        return render_template("income_row.html", paycheck=_find_paycheck(paycheck_id))
 
-    @app.route("/income/<uuid:paycheck_id>/delete", methods=["GET", "POST"])
-    def paycheck_delete(paycheck_id):
-        paycheck = _find_paycheck(paycheck_id)
+    @app.route("/income/delete", methods=["GET", "POST"])
+    def paychecks_delete():
+        source = request.form if request.method == "POST" else request.args
+        chosen = _chosen(source)
+        if not chosen:
+            add_message("Select at least one paycheck first.", error=True)
+            return redirect(url_for("income"))
         if request.method == "GET":
-            return render_template("paycheck_delete.html", paycheck=paycheck)
-        _write_to("PAYCHECKS_PATH", delete_paycheck, paycheck_id)
-        add_message(f"Deleted paycheck: {_describe(paycheck)}.")
+            return render_template("paychecks_delete.html", chosen=newest_first(chosen))
+        gone = {p.id for p in chosen}
+        _write_to(
+            "PAYCHECKS_PATH", save_paychecks,
+            [p for p in _paychecks() if p.id not in gone],
+        )
+        count = len(chosen)
+        add_message(f"Deleted {count} paycheck{'s' if count != 1 else ''}.")
         return redirect(url_for("income"))

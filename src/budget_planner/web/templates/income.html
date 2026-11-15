@@ -1,40 +1,35 @@
 {% extends "base.html" %}
 {% block title %}Income · Budget{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h1>Income</h1>
-  <a class="btn btn-primary" id="add-paycheck" href="{{ url_for('paycheck_new') }}">Add paycheck</a>
-</div>
-<p class="subtle hint">Each paycheck starts a pay window on the dashboard. Only paychecks you enter count as income.</p>
+<h1>Income</h1>
+<p class="subtle hint">Each paycheck starts a pay window on the dashboard. Only paychecks you enter count as income.
+  Click any cell to edit it. Use Add paycheck for a new row: fill in all three cells to save it, or leave it blank to cancel.</p>
 
-{% if not paychecks %}
-  <section class="card"><p class="empty" id="income-empty">No paychecks yet. Add your first one.</p></section>
-{% else %}
-<section class="card list-card">
-  <table class="data" id="income-table">
+<div class="toolbar" aria-label="Options">
+  <button type="button" class="btn btn-primary" id="add-paycheck">+ Add paycheck</button>
+  <span class="sep"></span>
+  <form id="bulk-form" method="get" action="{{ url_for('paychecks_delete') }}" class="inline">
+    <button type="submit" class="btn btn-danger" id="delete-button" data-action="delete-selected">Delete selected <span id="bulk-count"></span></button>
+  </form>
+</div>
+
+<section class="card list-card" id="income-root" data-csrf="{{ csrf_token() }}" data-add-url="{{ url_for('paycheck_add') }}">
+  <div class="table-scroll">
+  <table class="data editable income-table" id="income-table">
     <thead>
       <tr>
+        <th scope="col" class="select-cell"><input type="checkbox" class="select-all" aria-label="Select every paycheck"></th>
         <th scope="col">Check date</th>
         <th scope="col">Source</th>
         <th scope="col" class="num">Amount</th>
-        <th scope="col"><span class="sr-only">Actions</span></th>
       </tr>
     </thead>
-    <tbody>
-      {% for paycheck in paychecks %}
-        <tr>
-          <td>{{ paycheck.check_date|short_date }}</td>
-          <td>{{ paycheck.source }}</td>
-          <td class="num">{{ paycheck.amount|dollars }}</td>
-          <td class="actions-cell">
-            <a class="btn btn-plain" href="{{ url_for('paycheck_edit', paycheck_id=paycheck.id) }}">Edit</a>
-            <a class="row-delete" href="{{ url_for('paycheck_delete', paycheck_id=paycheck.id) }}" data-action="delete-paycheck"
-               aria-label="Delete {{ paycheck.source }} {{ paycheck.check_date|short_date }}">Delete</a>
-          </td>
-        </tr>
-      {% endfor %}
+    <tbody id="income-body">
+      {% for paycheck in paychecks %}{% include "income_row.html" %}{% endfor %}
     </tbody>
   </table>
+  </div>
+  <p class="empty" id="income-empty"{% if paychecks %} hidden{% endif %}>No paychecks yet. Use Add paycheck.</p>
 </section>
-{% endif %}
+<script src="{{ url_for('static', filename='income.js') }}" defer></script>
 {% endblock %}

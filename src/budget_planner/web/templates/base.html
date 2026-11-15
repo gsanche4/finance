@@ -16,18 +16,16 @@
            {% if request.endpoint == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
         <a href="{{ url_for('expenses') }}"
            {% if request.endpoint in ('expenses', 'expense_new', 'expense_edit', 'expense_delete', 'expenses_bulk', 'expenses_delete') %}aria-current="page"{% endif %}>Expenses</a>
-        <a href="{{ url_for('pay_windows') }}"
-           {% if request.endpoint == 'pay_windows' %}aria-current="page"{% endif %}>Pay windows</a>
         <a href="{{ url_for('forecast') }}"
            {% if request.endpoint == 'forecast' %}aria-current="page"{% endif %}>Forecast</a>
         <a href="{{ url_for('categories') }}"
-           {% if request.endpoint == 'categories' %}aria-current="page"{% endif %}>Categories</a>
+           {% if request.endpoint in ('categories', 'category_rename', 'category_delete') %}aria-current="page"{% endif %}>Categories</a>
         <a href="{{ url_for('merchants') }}"
            {% if request.endpoint in ('merchants', 'merchant_edit', 'merchant_delete') %}aria-current="page"{% endif %}>Merchants</a>
         <a href="{{ url_for('cards') }}"
            {% if request.endpoint in ('cards', 'card_edit', 'card_delete') %}aria-current="page"{% endif %}>Cards</a>
         <a href="{{ url_for('income') }}"
-           {% if request.endpoint in ('income', 'paycheck_new', 'paycheck_edit', 'paycheck_delete') %}aria-current="page"{% endif %}>Income</a>
+           {% if request.endpoint in ('income', 'paychecks_delete') %}aria-current="page"{% endif %}>Income</a>
       </nav>
     </div>
   </header>

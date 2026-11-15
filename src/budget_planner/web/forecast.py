@@ -5,16 +5,35 @@ from datetime import date
 
 from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.expense import Expense
+from budget_planner.domain.confirmation import is_overdue, overdue_occurrences
+from budget_planner.domain.expense_occurrence import ExpenseOccurrence
 from budget_planner.domain.forecast import (
     Forecast,
+    ForecastRow,
     forecast_by_check,
     forecast_by_month,
 )
+from budget_planner.domain.occurrences_in import occurrences_in
 from budget_planner.domain.paycheck import Paycheck
 
-DEFAULT_MONTHS = 3
+DEFAULT_MONTHS = 12
 MAX_MONTHS = 60
-GROUPINGS = ("month", "check")
+GROUPINGS = ("check", "month")
+
+
+@dataclass(frozen=True)
+class BillLine:
+    occurrence: ExpenseOccurrence
+    overdue: bool
+
+
+@dataclass(frozen=True)
+class RowDetail:
+    """One forecast row with what it is made of (opened by clicking the row)."""
+
+    row: ForecastRow
+    paychecks: list[Paycheck]
+    bills: list[BillLine]
 
 
 @dataclass(frozen=True)
@@ -23,6 +42,8 @@ class ForecastView:
     months: int
     date_range: DateRange
     forecast: Forecast
+    details: list[RowDetail]
+    overdue_bills: list[BillLine]       # unpaid bills no row covers
 
 
 def parse_months(text: str) -> tuple[int, str]:
@@ -41,7 +62,7 @@ def parse_months(text: str) -> tuple[int, str]:
 
 
 def parse_grouping(text: str) -> str:
-    return text if text in GROUPINGS else "month"
+    return text if text in GROUPINGS else GROUPINGS[0]
 
 
 def forecast_view(
@@ -54,7 +75,31 @@ def forecast_view(
     """Income and bills from today over `months` months, by month or by pay check."""
     date_range = DateRange.months_from(today, months)
     build = forecast_by_check if by == "check" else forecast_by_month
+    forecast = build(expenses, paychecks, date_range, today)
+
+    details = [
+        RowDetail(
+            row=row,
+            paychecks=sorted(
+                (p for p in paychecks if row.date_range.contains(p.check_date)),
+                key=lambda p: p.check_date,
+            ),
+            bills=[
+                BillLine(o, is_overdue(o, today))
+                for o in occurrences_in(expenses, row.date_range)
+            ],
+        )
+        for row in forecast.rows
+    ]
+    ranges = [row.date_range for row in forecast.rows]
+    overdue = sorted(
+        (
+            o for expense in expenses for o in overdue_occurrences(expense, today)
+            if not any(r.contains(o.due_date) for r in ranges)
+        ),
+        key=lambda o: o.due_date,
+    )
     return ForecastView(
-        by=by, months=months, date_range=date_range,
-        forecast=build(expenses, paychecks, date_range, today),
+        by=by, months=months, date_range=date_range, forecast=forecast,
+        details=details, overdue_bills=[BillLine(o, True) for o in overdue],
     )

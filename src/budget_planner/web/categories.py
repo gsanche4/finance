@@ -1,49 +1,31 @@
-"""What the Categories page shows and accepts (no Flask in here)."""
+"""What the Categories pages show and accept (no Flask in here)."""
 
-from dataclasses import dataclass
-from datetime import date
-
-from dateutil.relativedelta import relativedelta
-
-from budget_planner.domain.date_range import DateRange
-from budget_planner.domain.expense import Expense
-from budget_planner.domain.money import Money
-from budget_planner.domain.occurrences_in import occurrences_in
-from budget_planner.domain.summary import summarize_by_category
-from budget_planner.web.dashboard import CategoryRow
+from budget_planner.domain.category import CategoryCount, same_category
 
 
-@dataclass(frozen=True)
-class CategoriesView:
-    month: DateRange
-    rows: list[CategoryRow]
-    total: Money
-    earlier: date          # first day of the month before
-    later: date            # first day of the month after
+def check_category_name(
+    name: str, others: list[str]
+) -> tuple[str, str]:
+    """(clean name, problem): the problem is blank when the name is fine.
+
+    `others` are the names of the other categories (not the one being renamed).
+    """
+    name = name.strip()
+    if not name:
+        return name, "must not be blank"
+    clash = next((o for o in others if same_category(o, name)), None)
+    if clash is not None:
+        return name, (
+            f"a category named {clash!r} already exists. To combine them, "
+            "delete one and choose the other to move its expenses to"
+        )
+    return name, ""
 
 
-def parse_month(text: str, today: date) -> date | None:
-    """The first day of "YYYY-MM"; blank means this month; None if it is not a month."""
-    text = text.strip()
-    if not text:
-        return today.replace(day=1)
-    try:
-        year, month = text.split("-")
-        if len(year) != 4 or len(month) != 2:
-            return None
-        return date(int(year), int(month), 1)
-    except ValueError:
-        return None
+def find_category(rows: list[CategoryCount], name: str) -> CategoryCount | None:
+    return next((row for row in rows if same_category(row.name, name)), None)
 
 
-def categories_view(expenses: list[Expense], month_start: date) -> CategoriesView:
-    """What each category costs in one calendar month, biggest first."""
-    month = DateRange.month(month_start.year, month_start.month)
-    summary = summarize_by_category(occurrences_in(expenses, month))
-    return CategoriesView(
-        month=month,
-        rows=[CategoryRow(c.category, c.total, c.share) for c in summary.categories],
-        total=summary.grand_total,
-        earlier=month_start - relativedelta(months=1),
-        later=month_start + relativedelta(months=1),
-    )
+def move_targets(rows: list[CategoryCount], name: str) -> list[CategoryCount]:
+    """The categories expenses can move to when this one is deleted."""
+    return [row for row in rows if not same_category(row.name, name)]

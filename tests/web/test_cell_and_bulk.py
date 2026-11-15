@@ -458,11 +458,11 @@ class TestBulkPages(WebTestCase):
 
 
 class TestDeleteFromTheTable(WebTestCase):
-    def test_each_row_has_a_delete_link_that_asks_first(self):
+    def test_rows_have_no_delete_link_of_their_own(self):
         _, html = self.get_page("/expenses")
 
-        self.assertEqual(html.count('data-action="delete-row"'), 4)
-        self.assertIn(f'href="/expenses/delete?ids={DENTIST}"', html)
+        self.assertNotIn('data-action="delete-row"', html)
+        self.assertNotIn("/expenses/delete?ids=", html)
 
     def test_the_toolbar_can_delete_the_ticked_rows(self):
         _, html = self.get_page("/expenses")

@@ -28,7 +28,7 @@
             formaction="{{ url_for('expenses_delete') }}">Delete selected</button>
   </form>
 </div>
-<p class="subtle hint">Click any cell to edit it; Enter saves, Escape cancels. Tick rows to change several at once.</p>
+<p class="subtle hint">Click any cell to edit it; Enter saves, Escape cancels. Tick rows to change or delete several at once.</p>
 
 {% if not view.groups %}
   <section class="card"><p class="empty" id="expenses-empty">
@@ -45,17 +45,17 @@
       <thead>
         <tr>
           <th scope="col" class="select-cell"><input type="checkbox" class="select-all" aria-label="Select every expense in this table"></th>
-          <th scope="col">Merchant</th>
+          <th scope="col" class="col-merchant">Merchant</th>
           <th scope="col" class="hide-narrow">Description</th>
-          {% if view.grouping != 'category' %}<th scope="col" class="hide-narrow">Category</th>{% endif %}
-          {% if view.grouping != 'card' %}<th scope="col" class="hide-narrow">Card</th>{% endif %}
-          <th scope="col" class="num">Amount</th>
-          <th scope="col" class="hide-narrow">Repeats</th>
-          <th scope="col" class="hide-narrow hide-medium">First due</th>
-          <th scope="col" class="hide-narrow hide-medium">Last due</th>
-          <th scope="col">Next due</th>
-          <th scope="col" class="hide-narrow">Paid through</th>
-          <th scope="col"><span class="sr-only">Actions</span></th>
+          {% if view.grouping != 'category' %}<th scope="col" class="hide-narrow col-category">Category</th>{% endif %}
+          {% if view.grouping != 'card' %}<th scope="col" class="hide-narrow col-card">Card</th>{% endif %}
+          <th scope="col" class="num col-amount">Amount</th>
+          <th scope="col" class="hide-narrow col-repeats">Repeats</th>
+          <th scope="col" class="hide-narrow hide-medium col-date">First due</th>
+          <th scope="col" class="hide-narrow hide-medium col-date">Last due</th>
+          <th scope="col" class="col-next">Next due</th>
+          <th scope="col" class="hide-narrow col-paid">Paid through</th>
+          <th scope="col" class="col-actions"><span class="sr-only">Actions</span></th>
         </tr>
       </thead>
       <tbody>

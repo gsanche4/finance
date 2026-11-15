@@ -39,8 +39,6 @@
         data-url="{{ url_for('expense_cell', expense_id=expense.id) }}" tabindex="0" title="Click to edit"><span class="badge badge-muted">not tracked</span></td>
   {% endif %}
   <td class="actions-cell">
-    <a class="row-delete hide-narrow hide-medium" href="{{ url_for('expenses_delete', ids=expense.id) }}" data-action="delete-row"
-       aria-label="Delete {{ expense.merchant }}">Delete</a>
     {% if row.next_due %}
       {{ post_button(url_for('expense_paid', expense_id=expense.id), 'Mark paid', back, 'paid', 'paid') }}
     {% endif %}

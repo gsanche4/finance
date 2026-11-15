@@ -1,52 +1,84 @@
 {% extends "base.html" %}
 {% block title %}Forecast · Budget{% endblock %}
+{% macro outflow(amount) -%}
+  {%- if amount.amount > 0 %}<span class="outflow">−{{ amount|dollars }}</span>{% else %}{{ amount|dollars }}{% endif -%}
+{%- endmacro %}
+{% macro net(amount) -%}
+  <span{% if amount.amount < 0 %} class="negative"{% endif %}>{{ amount|dollars }}</span>
+{%- endmacro %}
 {% block content %}
 <h1>Forecast</h1>
-<p class="subtle hint">Income counts only the paychecks you have entered.</p>
+<p class="subtle hint">Click a row to see the paychecks and bills behind it. Income counts only the paychecks you have entered.</p>
 
 <form method="get" action="{{ url_for('forecast') }}" class="toolbar" id="forecast-form" novalidate>
   <label for="months">Months ahead</label>
   <input id="months" name="months" type="text" inputmode="numeric" size="3" value="{{ months_text }}">
   <label for="by">Group by</label>
   <select id="by" name="by">
-    <option value="month" {% if view.by == 'month' %}selected{% endif %}>Month</option>
     <option value="check" {% if view.by == 'check' %}selected{% endif %}>Pay check</option>
+    <option value="month" {% if view.by == 'month' %}selected{% endif %}>Month</option>
   </select>
   <button type="submit" class="btn btn-plain">Show</button>
 </form>
 {% if problem %}<p class="error" role="alert" id="forecast-problem">{{ problem }}</p>{% endif %}
 
 {% set f = view.forecast %}
-<section class="card list-card">
+{% macro bills_table(bills, paychecks=[]) %}
+  <table class="data detail-table">
+    <tbody>
+    {% for p in paychecks %}
+      <tr class="detail-income"><td>{{ p.check_date|short_date }}</td><td>{{ p.source|titled }} (paycheck)</td><td></td><td class="num">{{ p.amount|dollars }}</td></tr>
+    {% endfor %}
+    {% for line in bills %}
+      {% set e = line.occurrence.expense %}
+      <tr{% if line.overdue %} class="overdue"{% endif %}>
+        <td>{{ line.occurrence.due_date|short_date }}</td>
+        <td>{{ e.merchant|titled }}{% if e.description %} <span class="subtle">{{ e.description|titled }}</span>{% endif %}</td>
+        <td>{{ e.category|titled }}{% if line.overdue %} <span class="badge badge-danger">OVERDUE</span>{% endif %}</td>
+        <td class="num">{{ outflow(e.amount) }}</td>
+      </tr>
+    {% else %}
+      {% if not paychecks %}<tr><td colspan="4" class="subtle">Nothing in this period.</td></tr>{% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
+
+<section class="card list-card" id="forecast-root">
   <h2>By {{ 'pay check' if view.by == 'check' else 'month' }}: {{ view.date_range|period }}</h2>
   {% if not f.rows and not f.overdue.amount %}
     <p class="empty" id="forecast-empty">{% if view.by == 'check' %}No pay windows in this period. Add paychecks under Income.{% else %}Nothing in this period.{% endif %}</p>
   {% else %}
-  <table class="data" id="forecast-table">
+  <table class="data pivot" id="forecast-table">
     <thead><tr>
       <th scope="col">Period</th><th scope="col" class="num">Income</th>
       <th scope="col" class="num">Expenses</th><th scope="col" class="num">Net</th>
     </tr></thead>
     <tbody>
     {% if f.overdue.amount > 0 %}
-      <tr class="overdue"><td>Overdue (unpaid)</td><td class="num"></td><td class="num">{{ f.overdue|dollars }}</td><td class="num"></td></tr>
-    {% endif %}
-    {% for row in f.rows %}
-      <tr>
-        <td>{{ row.date_range|period }}</td>
-        <td class="num">{{ row.income|dollars }}</td>
-        <td class="num">{{ row.expenses|dollars }}</td>
-        <td class="num{% if row.net.amount < 0 %} negative{% endif %}">{{ row.net|dollars }}</td>
+      <tr class="overdue pivot-row" data-detail="detail-overdue" tabindex="0" aria-expanded="false">
+        <td><span class="chev" aria-hidden="true">▸</span> Overdue (unpaid)</td><td class="num"></td><td class="num">{{ outflow(f.overdue) }}</td><td class="num"></td>
       </tr>
+      <tr class="detail-row" id="detail-overdue" hidden><td colspan="4">{{ bills_table(view.overdue_bills) }}</td></tr>
+    {% endif %}
+    {% for d in view.details %}
+      <tr class="pivot-row" data-detail="detail-{{ loop.index }}" tabindex="0" aria-expanded="false">
+        <td><span class="chev" aria-hidden="true">▸</span> {{ d.row.date_range|period }}</td>
+        <td class="num">{{ d.row.income|dollars }}</td>
+        <td class="num">{{ outflow(d.row.expenses) }}</td>
+        <td class="num">{{ net(d.row.net) }}</td>
+      </tr>
+      <tr class="detail-row" id="detail-{{ loop.index }}" hidden><td colspan="4">{{ bills_table(d.bills, d.paychecks) }}</td></tr>
     {% endfor %}
     </tbody>
     <tfoot><tr>
       <th scope="row">Total</th>
       <td class="num">{{ f.total_income|dollars }}</td>
-      <td class="num">{{ f.total_expenses|dollars }}</td>
-      <td class="num{% if f.total_net.amount < 0 %} negative{% endif %}">{{ f.total_net|dollars }}</td>
+      <td class="num">{{ outflow(f.total_expenses) }}</td>
+      <td class="num">{{ net(f.total_net) }}</td>
     </tr></tfoot>
   </table>
   {% endif %}
 </section>
+<script src="{{ url_for('static', filename='forecast.js') }}" defer></script>
 {% endblock %}

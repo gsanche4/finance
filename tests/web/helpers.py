@@ -91,36 +91,43 @@ class WebTestCase(unittest.TestCase):
 
 
 class _Tables(HTMLParser):
+    """Collects every table's rows; a table inside a cell is its own table."""
+
     def __init__(self):
         super().__init__()
         self.tables = {}          # id -> list of rows
-        self._table = None
-        self._row = None
-        self._cell = None
+        self._stack = []          # one [table id, row, cell] per open table
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "table":
-            self._table = attrs.get("id", f"table{len(self.tables)}")
-            self.tables[self._table] = []
-        elif tag == "tr" and self._table is not None:
-            self._row = {"class": attrs.get("class", ""), "cells": []}
-            self.tables[self._table].append(self._row)
-        elif tag in ("td", "th") and self._row is not None:
-            self._cell = []
+            table_id = attrs.get("id", f"table{len(self.tables)}")
+            self.tables[table_id] = []
+            self._stack.append([table_id, None, None])
+        elif not self._stack:
+            return
+        elif tag == "tr":
+            state = self._stack[-1]
+            state[1] = {"class": attrs.get("class", ""), "cells": []}
+            self.tables[state[0]].append(state[1])
+        elif tag in ("td", "th") and self._stack[-1][1] is not None:
+            self._stack[-1][2] = []
 
     def handle_endtag(self, tag):
-        if tag in ("td", "th") and self._cell is not None:
-            self._row["cells"].append(" ".join("".join(self._cell).split()))
-            self._cell = None
+        if not self._stack:
+            return
+        state = self._stack[-1]
+        if tag in ("td", "th") and state[2] is not None:
+            state[1]["cells"].append(" ".join("".join(state[2]).split()))
+            state[2] = None
         elif tag == "tr":
-            self._row = None
+            state[1] = None
         elif tag == "table":
-            self._table = None
+            self._stack.pop()
 
     def handle_data(self, data):
-        if self._cell is not None:
-            self._cell.append(data)
+        if self._stack and self._stack[-1][2] is not None:
+            self._stack[-1][2].append(data)
 
 
 def table_rows(html: str, table_id: str) -> list[dict]:

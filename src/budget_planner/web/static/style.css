@@ -60,7 +60,8 @@ h2 { margin: 0 0 8px; font-size: 1.1rem; display: flex; align-items: center; gap
 .grid { display: grid; gap: 16px; margin-top: 16px; grid-template-columns: 1fr; }
 @media (min-width: 900px) {
   .grid { grid-template-columns: 2fr 1fr; }
-  .card-wide { grid-row: span 2; }
+  .grid { align-items: start; }
+  .side { display: grid; gap: 16px; }
 }
 
 .card {
@@ -199,3 +200,26 @@ td.cell-saved { animation: saved 1.2s ease-out; }
   .actions-cell .btn { padding: 4px 8px; }
   .row-delete { margin-right: 4px; }
 }
+
+/* Tables in a grouped list line up: every column but Description has a set width,
+   so Description takes whatever is left and one group's long text cannot push the others. */
+table.editable { table-layout: auto; }
+table.editable .col-merchant { width: 18%; min-width: 130px; }
+table.editable .select-cell { width: 40px; }
+table.editable .col-category, table.editable .col-card { width: 110px; }
+table.editable .col-amount { width: 90px; }
+table.editable .col-repeats { width: 80px; }
+table.editable .col-date { width: 100px; }
+table.editable .col-next { width: 130px; }
+table.editable .col-paid { width: 120px; }
+table.editable .col-actions { width: 100px; }
+
+/* Forecast pivot: click a row to open what it is made of. */
+.pivot-row { cursor: pointer; }
+.pivot-row:hover td { background: var(--hover, rgba(127, 127, 127, 0.08)); }
+.chev { display: inline-block; width: 1em; color: var(--subtle); }
+.outflow { color: var(--danger); }
+.detail-row > td { padding: 0 0 0 24px; background: rgba(127, 127, 127, 0.05); }
+table.detail-table td { font-size: 0.9rem; }
+table.detail-table .detail-income td { color: var(--subtle); }
+.draft-row .cell-input { min-width: 110px; }

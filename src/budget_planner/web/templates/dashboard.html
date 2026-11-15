@@ -6,7 +6,7 @@
 <p class="subtle" id="today">{{ view.today|long_date }}</p>
 
 <div class="grid">
-  <section class="card card-wide" aria-labelledby="upcoming-heading">
+  <section class="card" aria-labelledby="upcoming-heading">
     <h2 id="upcoming-heading">
       Upcoming expenses
       {% if view.overdue_count %}
@@ -80,6 +80,7 @@
     {% endif %}
   </section>
 
+  <div class="side">
   <section class="card" id="pay-window" aria-labelledby="window-heading">
     <h2 id="window-heading">Pay window</h2>
     {% if view.pay_window.window %}
@@ -140,5 +141,6 @@
       <p class="empty">No expenses in this period.</p>
     {% endif %}
   </section>
+  </div>
 </div>
 {% endblock %}

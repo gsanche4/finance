@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf %}
+{% block title %}Delete {{ category.name|titled }} · Budget{% endblock %}
+{% block content %}
+<h1>Delete {{ category.name|titled }}?</h1>
+<section class="card">
+  {% if error %}<p class="callout callout-error" role="alert" id="form-errors">{{ error }}</p>{% endif %}
+  {% if category.count == 0 %}
+    <p>No expenses use this category. This cannot be undone.</p>
+    <form method="post" action="{{ url_for('category_delete') }}" class="actions">
+      {{ csrf() }}
+      <input type="hidden" name="name" value="{{ category.name }}">
+      <button type="submit" class="btn btn-danger" id="confirm-delete">Delete {{ category.name|titled }}</button>
+      <a class="btn btn-plain" href="{{ url_for('categories') }}">Cancel</a>
+    </form>
+  {% elif not targets %}
+    <p>{{ category.count }} expense{{ 's' if category.count != 1 }} use this category and there is no other category to move
+      {{ 'them' if category.count != 1 else 'it' }} to. Add another category first.</p>
+    <p><a class="btn btn-plain" href="{{ url_for('categories') }}">Back</a></p>
+  {% else %}
+    <p>{{ category.count }} expense{{ 's' if category.count != 1 }} use this category. Choose which category should
+      take {{ 'them' if category.count != 1 else 'it' }} over. This cannot be undone.</p>
+    <form method="post" action="{{ url_for('category_delete') }}" id="delete-category-form" class="actions-stack">
+      {{ csrf() }}
+      <input type="hidden" name="name" value="{{ category.name }}">
+      <div class="field{% if error %} has-error{% endif %}">
+        <label for="f-move_to">Move {{ 'them' if category.count != 1 else 'it' }} to</label>
+        <select id="f-move_to" name="move_to">
+          <option value="">Choose a category…</option>
+          {% for target in targets %}<option value="{{ target.name }}">{{ target.name|titled }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="actions">
+        <button type="submit" class="btn btn-danger" id="confirm-delete">Delete {{ category.name|titled }} and move {{ category.count }}</button>
+        <a class="btn btn-plain" href="{{ url_for('categories') }}">Cancel</a>
+      </div>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

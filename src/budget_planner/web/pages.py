@@ -110,6 +110,17 @@ def _paychecks() -> list[Paycheck]:
     return _read(load_paychecks, "PAYCHECKS_PATH")
 
 
+def _category_names() -> list[str]:
+    """Every category, for the forms' suggestions (including ones with no expense yet)."""
+    from budget_planner.domain.category import category_counts
+    from budget_planner.storage.category_csv import load_categories
+    return [
+        row.name for row in category_counts(
+            _expenses(), _read(load_categories, "CATEGORIES_PATH")
+        )
+    ]
+
+
 def _write(action, *args) -> None:
     """Save expenses, then give each a merchant (a new name gets one)."""
     def run():
@@ -181,6 +192,8 @@ def register_pages(app: Flask) -> None:
     register_income_pages(app)
     from budget_planner.web.report_pages import register_report_pages
     register_report_pages(app)
+    from budget_planner.web.category_pages import register_category_pages
+    register_category_pages(app)
 
     @app.errorhandler(DataError)
     def data_error(error):
@@ -209,7 +222,7 @@ def register_pages(app: Flask) -> None:
             "expenses.html", view=view,
             card_options=_card_options(cards),
             frequency_options=[(f.value, f.value.title()) for f in PaymentFrequency],
-            categories=sorted({e.category for e in _expenses()}, key=str.casefold),
+            categories=_category_names(),
             merchant_names=_merchant_names(),
         )
 
@@ -223,8 +236,7 @@ def register_pages(app: Flask) -> None:
 
     def _form_page(expense: Expense | None, values, errors, status=200):
         cards = _cards()
-        categories = sorted({e.category for e in _expenses()}, key=str.casefold)
-        occurrence = first_unconfirmed(expense, _today()) if expense else None
+        categories = _category_names()
         card_options = [("", "(no card)")] + [
             (str(card.id), titled(card.nickname))
             for card in sorted(cards, key=lambda c: c.nickname.casefold())
@@ -235,8 +247,6 @@ def register_pages(app: Flask) -> None:
             expense=expense, values=values, errors=errors,
             categories=categories, merchant_names=_merchant_names(),
             card_options=card_options, frequency_options=frequency_options,
-            can_undo=bool(expense and last_confirmed(expense)),
-            next_due=occurrence.due_date if occurrence else None,
         ), status
 
     @app.route("/expenses/new", methods=["GET", "POST"])
@@ -328,7 +338,7 @@ def register_pages(app: Flask) -> None:
             ticked=ticked, labels={e.id: card_label(e.card_id, cards) for e in chosen},
             card_options=_card_options(cards),
             frequency_options=[(f.value, f.value.title()) for f in PaymentFrequency],
-            categories=sorted({e.category for e in _expenses()}, key=str.casefold),
+            categories=_category_names(),
             merchant_names=_merchant_names(),
         ), status
 

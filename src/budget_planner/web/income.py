@@ -20,10 +20,6 @@ def newest_first(paychecks: list[Paycheck]) -> list[Paycheck]:
     return sorted(by_source, key=lambda p: p.check_date, reverse=True)
 
 
-def blank_form_values() -> dict[str, str]:
-    return {name: "" for name in FORM_FIELDS}
-
-
 def form_values_for(paycheck: Paycheck) -> dict[str, str]:
     row = paycheck_to_row(paycheck)
     return {name: row[name] for name in FORM_FIELDS}
@@ -52,3 +48,30 @@ def check_form(
         return parse_paycheck_row(row), {}, values
     except ValueError as error:       # the amount must be above zero
         return None, {"amount": str(error)}, values
+
+
+CELL_FIELDS = FORM_FIELDS
+FIELD_LABELS = {"source": "Source", "check_date": "Check date", "amount": "Amount"}
+
+
+def describe_errors(errors: dict[str, str]) -> str:
+    """One line naming each problem, for a cell or a new row that has no room beside the field."""
+    return "; ".join(f"{FIELD_LABELS.get(name, name)}: {problem}" for name, problem in errors.items())
+
+
+def edit_cell(
+    paycheck: Paycheck, field: str, value: str
+) -> tuple[Paycheck | None, str]:
+    """Change one field of a paycheck: (new paycheck, "") or (None, problem).
+
+    Goes through the same checks as the form, so a cell can never hold what
+    the form would refuse.
+    """
+    if field not in CELL_FIELDS:
+        return None, "that column cannot be edited"
+    values = form_values_for(paycheck)
+    values[field] = value
+    updated, errors, _ = check_form(values, paycheck.id)
+    if updated is None:
+        return None, errors.get(field) or describe_errors(errors)
+    return updated, ""

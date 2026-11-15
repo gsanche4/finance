@@ -264,10 +264,17 @@ class TestEditExpense(WebTestCase):
         self.assertIn("paid_through", form_values(editing))
         self.assertNotIn("paid_through", form_values(adding))
 
-    def test_it_says_when_the_next_bill_is_due_and_whether_it_is_tracked(self):
+    def test_paying_is_done_through_the_paid_through_field_not_a_payments_card(self):
         _, html = self.get_page(f"/expenses/{DENTIST}")
 
-        self.assertIn("Next due 11/15/26. Not tracked yet.", visible_text(html))
+        self.assertNotIn("Payments", visible_text(html))
+        self.assertNotIn("Undo last payment", html)
+        self.assertIn('name="paid_through"', html)
+
+    def test_the_edit_page_still_offers_delete(self):
+        _, html = self.get_page(f"/expenses/{DENTIST}")
+
+        self.assertIn('id="delete-link"', html)
 
     def test_saving_changes_updates_the_expense_and_keeps_its_id(self):
         form = {**VALID, "merchant": "Dentist", "amount": "55.00", "category": "health",
