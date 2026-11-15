@@ -202,9 +202,9 @@ td.cell-saved { animation: saved 1.2s ease-out; }
 .bulk-field .bulk-tick { display: flex; align-items: center; gap: 8px; }
 .bulk-field .bulk-tick input { width: auto; margin: 0; }
 @media (max-width: 640px) {
-  /* Five menu links do not fit beside the name on a phone: let them wrap. */
+  /* The menu goes on its own line under the name on a phone, and wraps if it must. */
   .site-header .wrap { flex-wrap: wrap; height: auto; gap: 2px 14px; padding-top: 8px; padding-bottom: 8px; }
-  nav { flex-wrap: wrap; gap: 2px 14px; }
+  nav { flex-wrap: wrap; gap: 2px 12px; font-size: 0.9rem; }
   .actions-cell .btn { padding: 4px 8px; }
   .row-delete { margin-right: 4px; }
 }

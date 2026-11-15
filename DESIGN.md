@@ -142,10 +142,18 @@ auto`. A card has one `h2`, optional `.subtle` line, then content. `.list-card` 
 bottom margin when cards stack in a form page. Do not nest cards.
 
 ### Navigation
-Seven top-level links (Dashboard, Expenses, Forecast, Categories, Merchants, Cards, Income),
-all in `base.html`. Add a page by adding its endpoint(s) to the `aria-current` tuple. Keep
-nav labels one word. Notices (`.flash`, green; `.flash-error`, red) appear above the page
-content, with an Undo button when applicable; they show once.
+Two levels, both in `base.html` / `macros.html`:
+- **Main menu (5 entries, in this order):** Dashboard, Expenses, Income, Forecast, Manage.
+  Keep it at five or fewer; each label is one word. Daily-use pages go here; set-up lists do
+  not. `Manage` opens the first tab (Categories) and stays highlighted on every page under it
+  (`manage_endpoints` in `base.html`). Add a page by adding its endpoint(s) to that entry's
+  `aria-current` tuple. On a phone the menu sits on its own line under the name at 0.9rem.
+- **Manage tabs:** Categories, Merchants, Cards, shown as `.chip` pills under the `h1`
+  ("Manage") via the `manage_tabs(current)` macro; the open tab is `.active` and
+  `aria-current="page"`. A new set-up list goes here as a tab, not in the main menu.
+  Rename/delete/edit sub-pages keep Manage highlighted but do not repeat the tabs.
+- Notices (`.flash`, green; `.flash-error`, red) appear above the page content, with an Undo
+  button when applicable; they show once.
 
 ### Tables and lists
 `table.data`: full width, collapsed, 8px/10px cell padding (6px / 4px on small screens), 1px

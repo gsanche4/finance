@@ -69,3 +69,12 @@
 {% macro add_form(form_id, action) -%}
 <form method="post" action="{{ action }}" id="{{ form_id }}" hidden novalidate>{{ csrf() }}</form>
 {%- endmacro %}
+
+{# The tabs shared by the three lists under Manage in the main menu. #}
+{% macro manage_tabs(current) -%}
+<nav class="toolbar" aria-label="Manage">
+  {% for endpoint, label in (('categories', 'Categories'), ('merchants', 'Merchants'), ('cards', 'Cards')) %}
+    <a class="chip{% if endpoint == current %} active{% endif %}" href="{{ url_for(endpoint) }}"{% if endpoint == current %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{%- endmacro %}

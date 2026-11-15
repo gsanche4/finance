@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import add_row, add_form %}
+{% from "macros.html" import add_row, add_form, manage_tabs %}
 {% block title %}Categories · Budget{% endblock %}
 {% block content %}
-<h1>Categories</h1>
+<h1>Manage</h1>
+{{ manage_tabs('categories') }}
 <p class="subtle hint">A category groups expenses. Typing a new one on an expense creates it too.</p>
 
 <div class="toolbar" aria-label="Options">

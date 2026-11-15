@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon %}
+{% from "macros.html" import icon, manage_tabs %}
 {% block title %}Merchants · Budget{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>Merchants</h1>
+  <h1>Manage</h1>
 </div>
+{{ manage_tabs('merchants') }}
 <p class="subtle hint">A merchant's picture shows on every expense paid to it. Type a new name on an expense to create a merchant.</p>
 
 {% if not rows %}
