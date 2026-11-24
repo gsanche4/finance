@@ -8,6 +8,8 @@ data/*.csv
 !data/expenses.example.csv
 !data/cards.example.csv
 !data/paychecks.example.csv
+!data/jobs.example.csv
+!data/shifts.example.csv
 CLAUDE.md
 data/icons/
 
