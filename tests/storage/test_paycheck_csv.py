@@ -141,7 +141,7 @@ class TestSavePaychecks(PaycheckCsvTestCase):
     def test_saving_creates_the_file_when_it_does_not_exist(self):
         save_paychecks(self.path, [])
 
-        self.assertEqual(self.read(), HEADER)
+        self.assertEqual(self.read(), "id,source,check_date,amount,federal_tax,state_tax,gross\n")
 
     def test_no_temporary_files_are_left_behind(self):
         save_paychecks(self.path, [])

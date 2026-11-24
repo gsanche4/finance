@@ -13,7 +13,19 @@ from budget_planner.storage.csv_io import (
 )
 from budget_planner.storage.entity_list import added, removed, replaced
 
-PAYCHECK_COLUMNS = ("id", "source", "check_date", "amount")
+PAYCHECK_REQUIRED_COLUMNS = ("id", "source", "check_date", "amount")
+# The taxes and gross came later: old files without them still load, and the next save adds them.
+PAYCHECK_COLUMNS = (*PAYCHECK_REQUIRED_COLUMNS, "federal_tax", "state_tax", "gross")
+
+
+def parse_optional_gross(value: str) -> Money | None:
+    """Blank means gross was not entered."""
+    return Money.from_str(value) if value.strip() else None
+
+
+def parse_optional_money(value: str) -> Money:
+    """Blank means no tax entered (zero)."""
+    return Money.from_str(value) if value.strip() else Money.zero()
 
 
 _FIELD_PARSERS = {
@@ -21,6 +33,9 @@ _FIELD_PARSERS = {
     "source": parse_required_text,
     "check_date": parse_required_date,
     "amount": Money.from_str,
+    "federal_tax": parse_optional_money,
+    "state_tax": parse_optional_money,
+    "gross": parse_optional_gross,
 }
 
 
@@ -46,7 +61,14 @@ def parse_paycheck_row(row: dict) -> Paycheck:
         source=cell(row, "source"),
         check_date=parse_field(row, "check_date", parse_required_date),
         amount=parse_field(row, "amount", Money.from_str),
+        federal_tax=parse_field(row, "federal_tax", parse_optional_money),
+        state_tax=parse_field(row, "state_tax", parse_optional_money),
+        gross=parse_field(row, "gross", parse_optional_gross),
     )
+
+
+def _tax_text(tax: Money) -> str:
+    return format(tax, "f") if tax.amount else ""
 
 
 def paycheck_to_row(paycheck: Paycheck) -> dict[str, str]:
@@ -56,6 +78,9 @@ def paycheck_to_row(paycheck: Paycheck) -> dict[str, str]:
         "source": paycheck.source,
         "check_date": paycheck.check_date.isoformat(),
         "amount": format(paycheck.amount, "f"),
+        "federal_tax": _tax_text(paycheck.federal_tax),
+        "state_tax": _tax_text(paycheck.state_tax),
+        "gross": format(paycheck.gross, "f") if paycheck.gross is not None else "",
     }
 
 
@@ -66,7 +91,7 @@ def load_paychecks(csv_path) -> list[Paycheck]:
 
     paychecks = []
     seen_ids = set()
-    for line_number, row in read_rows(csv_path, PAYCHECK_COLUMNS):
+    for line_number, row in read_rows(csv_path, PAYCHECK_REQUIRED_COLUMNS):
         try:
             paycheck = parse_paycheck_row(row)
         except ValueError as error:
