@@ -1,12 +1,13 @@
 from dataclasses import dataclass, field, replace
 from datetime import date
-from budget_planner.domain.confirmation import overdue_occurrences
+from budget_planner.domain.confirmation import first_unconfirmed, overdue_occurrences
 from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.expense import Expense
 from budget_planner.domain.expense_occurrence import ExpenseOccurrence
 from budget_planner.domain.money import Money
 from budget_planner.domain.occurrences_in import occurrences_in
 from budget_planner.domain.paycheck import Paycheck
+from budget_planner.domain.schedule import occurrences_between
 
 
 @dataclass(frozen=True)
@@ -101,4 +102,56 @@ def current_pay_window(
         window,
         overdue=carried,
         expenses_total=window.expenses_total + carried_total,
+    )
+
+
+@dataclass(frozen=True)
+class StillToPay:
+    """The bills of a pay window that are not confirmed paid yet."""
+
+    overdue: list[ExpenseOccurrence]    # due before today (some may be from before the window)
+    upcoming: list[ExpenseOccurrence]   # due today up to the end of the window
+
+    @property
+    def occurrences(self) -> list[ExpenseOccurrence]:
+        return [*self.overdue, *self.upcoming]
+
+    @property
+    def overdue_total(self) -> Money:
+        return sum((o.expense.amount for o in self.overdue), Money.zero())
+
+    @property
+    def upcoming_total(self) -> Money:
+        return sum((o.expense.amount for o in self.upcoming), Money.zero())
+
+    @property
+    def total(self) -> Money:
+        return self.overdue_total + self.upcoming_total
+
+
+def still_to_pay(
+    window: PayWindow, expenses: list[Expense], today: date
+) -> StillToPay:
+    """Every bill due before the window's end that has not been confirmed paid.
+
+    That is each expense's first unconfirmed occurrence and every later one up
+    to the end of the window, so bills paid ahead or already confirmed drop out
+    and overdue bills from before the window are included. An expense with
+    nothing confirmed yet (not tracked) counts only from today, because the app
+    cannot know whether its earlier bills were paid.
+    """
+    owed = []
+    for expense in expenses:
+        first = first_unconfirmed(expense, today)
+        if first is None or first.due_date >= window.date_range.end:
+            continue
+        owed.extend(
+            occurrences_between(
+                expense, DateRange(first.due_date, window.date_range.end)
+            )
+        )
+    owed.sort(key=lambda o: (o.due_date, o.expense.merchant.casefold()))
+    return StillToPay(
+        overdue=[o for o in owed if o.due_date < today],
+        upcoming=[o for o in owed if o.due_date >= today],
     )

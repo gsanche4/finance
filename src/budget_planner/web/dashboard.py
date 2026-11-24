@@ -18,7 +18,9 @@ from budget_planner.domain.occurrences_in import occurrences_in
 from budget_planner.domain.pay_window import (
     PayWindow,
     check_dates,
+    StillToPay,
     current_pay_window,
+    still_to_pay,
 )
 from budget_planner.domain.paycheck import Paycheck
 from budget_planner.domain.summary import summarize_by_category
@@ -66,6 +68,7 @@ class DashboardView:
     categories: list[CategoryRow]
     categories_total: Money
     pay_window: PayWindowCard
+    still_to_pay: StillToPay | None   # None when there is no current pay window
 
 
 def _pay_window_card(
@@ -132,4 +135,5 @@ def dashboard_view(
         ],
         categories_total=summary.grand_total,
         pay_window=_pay_window_card(window, paychecks, today),
+        still_to_pay=still_to_pay(window, expenses, today) if window else None,
     )

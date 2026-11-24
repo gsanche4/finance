@@ -106,6 +106,27 @@
     {% endif %}
   </section>
 
+  {% if view.still_to_pay is not none %}
+  {% set owed = view.still_to_pay %}
+  <section class="card" id="still-to-pay" aria-labelledby="owed-heading">
+    <div class="owed-head">
+      <h2 id="owed-heading">Still To Pay</h2>
+      {% if owed.occurrences %}<strong class="owed-total" id="owed-total">{{ owed.total|dollars }}</strong>{% endif %}
+    </div>
+    {% if owed.occurrences %}
+      <p class="subtle" id="owed-count">{{ owed.occurrences|length }} bill{{ 's' if owed.occurrences|length != 1 }} due by {{ view.pay_window.last_day|short_date }}</p>
+      {% if owed.overdue %}
+        <p class="note" id="owed-overdue">Includes {{ owed.overdue_total|dollars }} overdue.</p>
+      {% endif %}
+      {% if view.untracked_count %}
+        <p class="note">Bills that are not tracked yet count only from today.</p>
+      {% endif %}
+    {% else %}
+      <p class="empty" id="owed-empty">Nothing left to pay in this pay window.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
   <section class="card" id="categories" aria-labelledby="categories-heading">
     <h2 id="categories-heading">Spending by Category</h2>
     <p class="subtle">{{ view.month.start|month_year }}</p>
