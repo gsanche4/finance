@@ -11,5 +11,9 @@
   </td>
   {{ cell(paycheck, 'check_date', 'Check date', paycheck.check_date.isoformat(), paycheck.check_date|short_date, 'date') }}
   {{ cell(paycheck, 'source', 'Source', paycheck.source, paycheck.source|titled, 'text') }}
-  {{ cell(paycheck, 'amount', 'Amount', paycheck.amount.amount, paycheck.amount|dollars, 'money', ' num') }}
+  {{ cell(paycheck, 'gross', 'Gross', paycheck.gross.amount if paycheck.gross is not none else '', paycheck.gross|dollars if paycheck.gross is not none else '—', 'money', ' num') }}
+  {{ cell(paycheck, 'federal_tax', 'Federal tax', paycheck.federal_tax.amount if paycheck.federal_tax.amount else '', paycheck.federal_tax|dollars if paycheck.federal_tax.amount else '—', 'money', ' num') }}
+  {{ cell(paycheck, 'state_tax', 'State tax', paycheck.state_tax.amount if paycheck.state_tax.amount else '', paycheck.state_tax|dollars if paycheck.state_tax.amount else '—', 'money', ' num') }}
+  <td class="num other-cell">{{ paycheck.other_deductions|dollars if paycheck.other_deductions.amount else '—' }}</td>
+  {{ cell(paycheck, 'amount', 'Take home', paycheck.amount.amount, paycheck.amount|dollars, 'money', ' num') }}
 </tr>

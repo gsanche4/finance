@@ -11,7 +11,8 @@ from budget_planner.storage.paycheck_csv import (
     parse_paycheck_row,
 )
 
-FORM_FIELDS = ("source", "check_date", "amount")
+FORM_FIELDS = ("source", "check_date", "amount", "federal_tax", "state_tax", "gross")
+TAX_FIELDS = ("federal_tax", "state_tax")
 
 
 def newest_first(paychecks: list[Paycheck]) -> list[Paycheck]:
@@ -42,16 +43,27 @@ def check_form(
             validate_paycheck_amount(Money.from_str(values["amount"]))
         except ValueError as error:
             errors["amount"] = str(error)
+    for name in TAX_FIELDS:            # a tax is optional, but never below zero
+        if name not in errors and values[name]:
+            if Money.from_str(values[name]).amount < 0:
+                errors[name] = "a tax cannot be negative"
+    if "gross" not in errors and values["gross"]:
+        if Money.from_str(values["gross"]).amount <= 0:
+            errors["gross"] = "gross pay must be more than zero"
     if errors:
         return None, errors, values
     try:
         return parse_paycheck_row(row), {}, values
-    except ValueError as error:       # the amount must be above zero
-        return None, {"amount": str(error)}, values
+    except ValueError as error:       # the amount above zero, or gross below take home plus taxes
+        field = "gross" if str(error).startswith("gross") else "amount"
+        return None, {field: str(error)}, values
 
 
 CELL_FIELDS = FORM_FIELDS
-FIELD_LABELS = {"source": "Source", "check_date": "Check date", "amount": "Amount"}
+FIELD_LABELS = {
+    "source": "Source", "check_date": "Check date", "amount": "Take home",
+    "federal_tax": "Federal tax", "state_tax": "State tax", "gross": "Gross",
+}
 
 
 def describe_errors(errors: dict[str, str]) -> str:

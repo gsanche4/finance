@@ -132,6 +132,7 @@ tr.overdue td { color: var(--danger); background: var(--danger-bg); font-weight:
 .empty { color: var(--subtle); margin: 8px 0; }
 
 
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .owed-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
 .owed-head h2 { margin: 0; }
 .owed-total { font-size: 1.25rem; font-variant-numeric: tabular-nums; }

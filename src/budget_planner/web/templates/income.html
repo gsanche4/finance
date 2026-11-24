@@ -1,9 +1,59 @@
 {% extends "base.html" %}
-{% from "macros.html" import income_tabs %}
+{% from "macros.html" import income_tabs, outflow %}
 {% block title %}Income · Budget{% endblock %}
 {% block content %}
 <h1>Income</h1>
 {{ income_tabs('paychecks') }}
+
+<section class="card" id="income-summary" aria-labelledby="summary-heading">
+  <div class="owed-head">
+    <h2 id="summary-heading">Income Summary</h2>
+    <nav class="chips" aria-label="Year">
+      {% for y in years %}<a class="chip{% if y == year %} active{% endif %}" href="{{ url_for('income', view='paychecks', year=y) }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}</a>{% endfor %}
+    </nav>
+  </div>
+  {% if summary.count %}
+    <div class="table-scroll">
+    <table class="data" id="summary-table">
+      <thead>
+        <tr>
+          <th scope="col">Source</th>
+          <th scope="col" class="num">Gross</th>
+          <th scope="col" class="num">Federal</th>
+          <th scope="col" class="num">State</th>
+          <th scope="col" class="num">Other</th>
+          <th scope="col" class="num">Take Home</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in by_source %}
+        <tr>
+          <th scope="row">{{ row.source|titled }}</th>
+          <td class="num">{{ row.totals.before_tax|dollars }}</td>
+          <td class="num">{{ outflow(row.totals.federal_tax) if row.totals.federal_tax.amount else '—' }}</td>
+          <td class="num">{{ outflow(row.totals.state_tax) if row.totals.state_tax.amount else '—' }}</td>
+          <td class="num">{{ outflow(row.totals.other_deductions) if row.totals.other_deductions.amount else '—' }}</td>
+          <td class="num">{{ row.totals.take_home|dollars }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row">Total</th>
+          <td class="num">{{ summary.before_tax|dollars }}</td>
+          <td class="num">{{ outflow(summary.federal_tax) if summary.federal_tax.amount else '—' }}</td>
+          <td class="num">{{ outflow(summary.state_tax) if summary.state_tax.amount else '—' }}</td>
+          <td class="num">{{ outflow(summary.other_deductions) if summary.other_deductions.amount else '—' }}</td>
+          <td class="num">{{ summary.take_home|dollars }}</td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+    <p class="note">Counts paychecks you entered in {{ year }}. Expected checks from shifts count once you enter them.</p>
+  {% else %}
+    <p class="empty" id="summary-empty">No paychecks entered for {{ year }}.</p>
+  {% endif %}
+</section>
 
 <div class="toolbar" aria-label="Options">
   <button type="button" class="btn btn-primary" id="add-paycheck">+ Add paycheck</button>
@@ -13,6 +63,8 @@
   </form>
 </div>
 
+<datalist id="source-list">{% for name in sources %}<option value="{{ name|titled }}">{% endfor %}</datalist>
+
 <section class="card list-card" id="income-root" data-csrf="{{ csrf_token() }}" data-add-url="{{ url_for('paycheck_add') }}">
   <div class="table-scroll">
   <table class="data editable income-table" id="income-table">
@@ -21,7 +73,11 @@
         <th scope="col" class="select-cell"><input type="checkbox" class="select-all" aria-label="Select every paycheck"></th>
         <th scope="col">Check date</th>
         <th scope="col">Source</th>
-        <th scope="col" class="num">Amount</th>
+        <th scope="col" class="num">Gross</th>
+        <th scope="col" class="num">Federal</th>
+        <th scope="col" class="num">State</th>
+        <th scope="col" class="num">Other</th>
+        <th scope="col" class="num">Take Home</th>
       </tr>
     </thead>
     <tbody id="income-body">

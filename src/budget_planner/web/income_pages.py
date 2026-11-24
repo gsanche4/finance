@@ -4,6 +4,13 @@ from uuid import UUID
 
 from flask import Flask, abort, redirect, render_template, request, url_for
 
+from budget_planner.domain.income_summary import (
+    known_sources,
+    paychecks_in_year,
+    summarize_by_source,
+    summarize_income,
+    years_with_paychecks,
+)
 from budget_planner.domain.paycheck import Paycheck
 from budget_planner.storage.paycheck_csv import (
     add_paycheck,
@@ -62,9 +69,20 @@ def register_income_pages(app: Flask) -> None:
             check for check in _expected_checks(today + relativedelta(months=3))
             if check.check_date >= today - timedelta(days=14)
         ]
+        # The summary is for one calendar year of entered paychecks (never expected ones).
+        entered = _paychecks()
+        years = years_with_paychecks(entered, today)
+        year = request.args.get("year", type=int)
+        if year not in years:
+            year = today.year
+        in_year = paychecks_in_year(entered, year)
         return render_template(
-            "income.html", paychecks=newest_first(_paychecks()),
+            "income.html", paychecks=newest_first(entered),
             expected=expected, has_jobs=bool(_jobs()),
+            years=years, year=year,
+            summary=summarize_income(in_year),
+            by_source=summarize_by_source(in_year),
+            sources=known_sources(entered),
         )
 
     @app.post("/income/add")

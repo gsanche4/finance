@@ -10,6 +10,22 @@
   var body = document.getElementById("income-body");
   var empty = document.getElementById("income-empty");
 
+  // ---- keeping the summary and the source suggestions current ------------------
+
+  function refreshSummary() {
+    fetch(window.location.href, { credentials: "same-origin" })
+      .then(function (response) { return response.text(); })
+      .then(function (text) {
+        var page = new DOMParser().parseFromString(text, "text/html");
+        ["income-summary", "source-list"].forEach(function (id) {
+          var fresh = page.getElementById(id);
+          var current = document.getElementById(id);
+          if (fresh && current) current.replaceWith(fresh);
+        });
+      })
+      .catch(function () { /* the numbers update on the next reload */ });
+  }
+
   // ---- editing one cell ----------------------------------------------------
 
   function makeInput(td) {
@@ -20,6 +36,7 @@
     input.value = td.dataset.value;
     input.className = "cell-input";
     input.setAttribute("aria-label", td.dataset.label);
+    if (td.dataset.field === "source") input.setAttribute("list", "source-list");
     return input;
   }
 
@@ -79,6 +96,7 @@
           var cell = fresh.querySelector('td[data-field="' + td.dataset.field + '"]');
           if (cell) cell.classList.add("cell-saved");
           updateCount();
+          refreshSummary();
         })
         .catch(function () { fail("Could not save. Is the app still running?"); });
     }
@@ -115,10 +133,11 @@
     input.name = name;
     input.className = "cell-input";
     input.autocomplete = "off";
-    if (name === "amount") input.inputMode = "decimal";
+    if (name !== "source" && name !== "check_date") input.inputMode = "decimal";
     input.setAttribute("aria-label", label);
+    if (name === "source") input.setAttribute("list", "source-list");
     td.appendChild(input);
-    if (name === "amount") td.className = "num";
+    if (name !== "source" && name !== "check_date") td.className = "num";
     return td;
   }
 
@@ -136,12 +155,16 @@
     draft.appendChild(document.createElement("td"));
     draft.appendChild(field("check_date", "Check date", "date"));
     draft.appendChild(field("source", "Source", "text"));
-    draft.appendChild(field("amount", "Amount", "text"));
+    draft.appendChild(field("gross", "Gross (optional)", "text"));
+    draft.appendChild(field("federal_tax", "Federal tax (optional)", "text"));
+    draft.appendChild(field("state_tax", "State tax (optional)", "text"));
+    draft.appendChild(document.createElement("td"));      // Other: worked out, not typed
+    draft.appendChild(field("amount", "Take home", "text"));
     var message = document.createElement("span");
     message.className = "cell-error";
     message.setAttribute("role", "alert");
     message.hidden = true;
-    draft.lastChild.appendChild(message);
+    draft.querySelector("input[name=amount]").parentNode.appendChild(message);
     body.insertBefore(draft, body.firstChild);
     draft.querySelector("input").focus();
 
@@ -164,16 +187,20 @@
     function settle() {
       if (saving || !draft) return;
       var found = values();
-      var filled = Object.keys(found).filter(function (name) { return found[name] !== ""; });
-      if (filled.length === 0) { cancelDraft(); return; }
+      // The taxes are optional: only the first three decide save, cancel or "missing".
+      var required = ["check_date", "source", "amount"];
+      var filled = required.filter(function (name) { return found[name] !== ""; });
+      var anyTax = found.gross !== "" || found.federal_tax !== "" || found.state_tax !== "";
+      if (filled.length === 0 && !anyTax) { cancelDraft(); return; }
       if (filled.length < 3) {
-        complain("Fill in the check date, source and amount, or clear the row to cancel.");
+        complain("Fill in the check date, source and take home, or clear the row to cancel.");
         return;
       }
       saving = true;
       var data = new URLSearchParams({
         csrf_token: csrf, check_date: found.check_date,
         source: found.source, amount: found.amount,
+        federal_tax: found.federal_tax, state_tax: found.state_tax, gross: found.gross,
       });
       fetch(root.dataset.addUrl, { method: "POST", body: data, credentials: "same-origin" })
         .then(function (response) {

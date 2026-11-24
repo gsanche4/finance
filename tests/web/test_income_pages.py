@@ -91,7 +91,7 @@ class TestEditCellFunction(unittest.TestCase):
     def test_problems_are_named_by_column(self):
         self.assertEqual(
             describe_errors({"check_date": "bad", "amount": "bad"}),
-            "Check date: bad; Amount: bad",
+            "Check date: bad; Take home: bad",
         )
 
 
@@ -101,7 +101,7 @@ class TestIncomePage(WebTestCase):
 
         rows = table_rows(html, "income-table")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([r["cells"][1:4] for r in rows[1:]],
+        self.assertEqual([r["cells"][1:3] + r["cells"][-1:] for r in rows[1:]],
                          [["11/24/26", "Acme", "$1,250.00"], ["11/10/26", "Acme", "$1,200.00"]])
         self.assertIn('href="/income"', html)
 
@@ -154,7 +154,7 @@ class TestAddingARow(WebTestCase):
                 response, text = self.post("/income/add", {**VALID, missing: ""})
 
                 self.assertEqual(response.status_code, 400)
-                self.assertIn({"source": "Source", "check_date": "Check date", "amount": "Amount"}[missing], text)
+                self.assertIn({"source": "Source", "check_date": "Check date", "amount": "Take home"}[missing], text)
                 self.assertEqual(self.paychecks_path.read_text(), before)
 
     def test_every_mistake_is_named_and_nothing_is_saved(self):
@@ -163,7 +163,7 @@ class TestAddingARow(WebTestCase):
         response, text = self.post("/income/add", {"source": "", "check_date": "x", "amount": "0"})
 
         self.assertEqual(response.status_code, 400)
-        for label in ("Source", "Check date", "Amount"):
+        for label in ("Source", "Check date", "Take home"):
             self.assertIn(label, text)
         self.assertEqual(self.paychecks_path.read_text(), before)
 

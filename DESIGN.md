@@ -51,7 +51,8 @@ Rules:
   Pay window card's Expenses line (income − expenses = take home) and every row, detail line
   and total of the Cash flow page (Income, Expenses, Net). There an expense is red with a real
   minus (`−$50.00`, the shared `outflow` macro in `macros.html`), income is plain, and a
-  negative net or take home uses `.negative`. Zero stays plain.
+  negative net or take home uses `.negative`. The Income Summary card on Income > Paychecks subtracts federal and state tax from before-tax income, so those two are red with a minus. Zero stays plain. The dashboard's Still To Pay
+  card (total beside the heading, "N bills due by <day>", an "Includes $X overdue" note) is a standalone expense total, so it stays plain positive.
   A plain list or total of expenses has nothing to subtract from, so its amounts are
   **plain positive numbers**: Upcoming expenses, Spending by category, the Expenses page,
   and every amount field or cell you type into. Do not mark those red or negative.
