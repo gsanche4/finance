@@ -8,7 +8,10 @@ from budget_planner.web.forecast import (
     parse_grouping,
     parse_months,
 )
-from budget_planner.web.pages import _expenses, _paychecks, _today
+from dateutil.relativedelta import relativedelta
+
+from budget_planner.domain.date_range import DateRange
+from budget_planner.web.pages import _expenses, _income_through, _today
 
 
 def register_report_pages(app: Flask) -> None:
@@ -17,7 +20,9 @@ def register_report_pages(app: Flask) -> None:
         by = parse_grouping(request.args.get("by", ""))
         months_text = request.args.get("months", "")
         months, problem = parse_months(months_text)
-        view = forecast_view(_expenses(), _paychecks(), _today(), by, months)
+        # One month past the range, so the last pay window has its next check to end on.
+        through = DateRange.months_from(_today(), months).end + relativedelta(months=1)
+        view = forecast_view(_expenses(), _income_through(through), _today(), by, months)
         status = 400 if problem else 200
         return render_template(
             "forecast.html", view=view, problem=problem,

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "macros.html" import manage_tabs %}
+{% block title %}Jobs · Budget{% endblock %}
+{% block content %}
+<h1>Manage</h1>
+{{ manage_tabs('jobs') }}
+
+<div class="toolbar" aria-label="Options">
+  <button type="button" class="btn btn-primary" id="add-job">+ Add job</button>
+</div>
+
+<section class="card list-card" id="jobs-root" data-csrf="{{ csrf_token() }}" data-add-url="{{ url_for('job_add') }}">
+  <div class="table-scroll">
+  <table class="data editable jobs-table" id="jobs-table">
+    <thead>
+      <tr>
+        <th scope="col">Job</th>
+        <th scope="col" class="num">Hourly Rate</th>
+        <th scope="col">Pays</th>
+        <th scope="col" class="hide-narrow">First Check</th>
+        <th scope="col" class="hide-medium">Period Ends</th>
+        <th scope="col" class="num hide-medium">Unpaid Meal</th>
+        <th scope="col" class="num hide-narrow">Tax</th>
+        <th scope="col" class="num hide-narrow">Take-Home</th>
+        <th scope="col" class="num hide-narrow" title="Hours you expect in a pay period with no shifts yet. Blank uses your average.">Est. Hours</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody id="jobs-body">
+      {% for row in rows %}{% include "job_row.html" %}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="empty" id="jobs-empty"{% if rows %} hidden{% endif %}>No jobs yet. Use Add job.</p>
+</section>
+<script src="{{ url_for('static', filename='jobs.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,22 @@
+{# One job row. Also sent on its own after a cell is saved. #}
+{% macro cell(job, field, label, value, display, kind, extra="") -%}
+<td class="cell{{ extra }}" data-field="{{ field }}" data-kind="{{ kind }}" data-label="{{ label }}"
+    data-value="{{ value }}" data-url="{{ url_for('job_cell', job_id=job.id) }}"
+    tabindex="0" title="Click to edit">{{ display }}</td>
+{%- endmacro %}
+{% set job = row.job %}
+<tr class="job-row" data-id="{{ job.id }}">
+  {{ cell(job, 'name', 'Job', job.name, job.name|titled, 'text') }}
+  {{ cell(job, 'hourly_rate', 'Hourly rate', job.hourly_rate.amount, job.hourly_rate|dollars, 'money', ' num') }}
+  {{ cell(job, 'frequency', 'Pays', job.frequency.value, row.frequency_label, 'select') }}
+  {{ cell(job, 'first_check_date', 'First check', job.first_check_date.isoformat(), job.first_check_date|short_date, 'date', ' hide-narrow') }}
+  {{ cell(job, 'days_from_period_end_to_check', 'Days from the last day of the pay period to the check', job.days_from_period_end_to_check, row.period_ends, 'number', ' hide-medium') }}
+  {{ cell(job, 'unpaid_meal_minutes', 'Unpaid meal minutes', job.unpaid_meal_minutes, job.unpaid_meal_minutes ~ ' min', 'number', ' num hide-medium') }}
+  {{ cell(job, 'tax_percent', 'Tax percent', row.tax_text, row.tax_text ~ '%', 'percent', ' num hide-narrow') }}
+  {{ cell(job, 'take_home_percent', 'Take-home percent', row.take_home_text, row.take_home_text ~ '%', 'percent', ' num hide-narrow') }}
+  {{ cell(job, 'estimated_hours', 'Estimated hours per pay period (blank uses your average)', row.estimated_hours_value, row.estimated_hours_text, 'number', ' num hide-narrow') }}
+  <td class="actions-cell">
+    <a class="row-delete" href="{{ url_for('job_delete', job_id=job.id) }}" data-action="delete-job"
+       aria-label="Delete {{ job.name }}">Delete</a>
+  </td>
+</tr>

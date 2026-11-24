@@ -70,10 +70,10 @@
 <form method="post" action="{{ action }}" id="{{ form_id }}" hidden novalidate>{{ csrf() }}</form>
 {%- endmacro %}
 
-{# The tabs shared by the three lists under Manage in the main menu. #}
+{# The tabs shared by the lists under Manage in the main menu. #}
 {% macro manage_tabs(current) -%}
 <nav class="toolbar" aria-label="Manage">
-  {% for endpoint, label in (('categories', 'Categories'), ('merchants', 'Merchants'), ('cards', 'Cards')) %}
+  {% for endpoint, label in (('categories', 'Categories'), ('merchants', 'Merchants'), ('cards', 'Cards'), ('jobs', 'Jobs')) %}
     <a class="chip{% if endpoint == current %} active{% endif %}" href="{{ url_for(endpoint) }}"{% if endpoint == current %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
@@ -88,4 +88,13 @@
 {# Money going out: red with a minus sign, so it reads as negative everywhere (zero stays plain). #}
 {% macro outflow(amount) -%}
   {%- if amount.amount > 0 %}<span class="outflow">−{{ amount|dollars }}</span>{% else %}{{ amount|dollars }}{% endif -%}
+{%- endmacro %}
+
+{# The two views of the Income page: the shift calendar and the paychecks table. #}
+{% macro income_tabs(current) -%}
+<nav class="toolbar" aria-label="Income">
+  {% for view, label in (('schedule', 'Schedule'), ('paychecks', 'Paychecks')) %}
+    <a class="chip{% if view == current %} active{% endif %}" href="{{ url_for('income', view=view) }}"{% if view == current %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
 {%- endmacro %}

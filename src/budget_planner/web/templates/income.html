@@ -1,7 +1,9 @@
 {% extends "base.html" %}
+{% from "macros.html" import income_tabs %}
 {% block title %}Income · Budget{% endblock %}
 {% block content %}
 <h1>Income</h1>
+{{ income_tabs('paychecks') }}
 
 <div class="toolbar" aria-label="Options">
   <button type="button" class="btn btn-primary" id="add-paycheck">+ Add paycheck</button>
@@ -29,5 +31,38 @@
   </div>
   <p class="empty" id="income-empty"{% if paychecks %} hidden{% endif %}>No paychecks yet. Use Add paycheck.</p>
 </section>
+{% if has_jobs %}
+<section class="card list-card" id="expected-card" aria-labelledby="expected-heading">
+  <h2 id="expected-heading">Expected From Shifts</h2>
+  {% if expected %}
+  <div class="table-scroll">
+  <table class="data" id="expected-table">
+    <thead>
+      <tr>
+        <th scope="col">Check Date</th>
+        <th scope="col">Job</th>
+        <th scope="col">Based On</th>
+        <th scope="col" class="num hide-narrow">Hours</th>
+        <th scope="col" class="num">Take-Home</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for check in expected %}
+        <tr>
+          <td>{{ check.check_date|short_date }}</td>
+          <td>{{ check.job.name|titled }}</td>
+          <td>{{ check.basis.value|titled }}</td>
+          <td class="num hide-narrow">{{ check.paid_minutes|hours }} h</td>
+          <td class="num">{{ check.take_home|dollars }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty" id="expected-empty">Nothing expected yet. Add shifts on the Schedule.</p>
+  {% endif %}
+</section>
+{% endif %}
 <script src="{{ url_for('static', filename='income.js') }}" defer></script>
 {% endblock %}

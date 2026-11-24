@@ -187,7 +187,7 @@ Two levels, both in `base.html` / `macros.html`:
   not. `Manage` opens the first tab (Categories) and stays highlighted on every page under it
   (`manage_endpoints` in `base.html`). Add a page by adding its endpoint(s) to that entry's
   `aria-current` tuple. On a phone the menu sits on its own line under the name at 0.9rem.
-- **Manage tabs:** Categories, Merchants, Cards, shown as `.chip` pills under the `h1`
+- **Manage tabs:** Categories, Merchants, Cards, Jobs, shown as `.chip` pills under the `h1`
   ("Manage") via the `manage_tabs(current)` macro; the open tab is `.active` and
   `aria-current="page"`. A new set-up list goes here as a tab, not in the main menu.
   Rename/delete/edit sub-pages keep Manage highlighted but do not repeat the tabs.
@@ -231,6 +231,16 @@ row separators, uppercase 0.8rem `--subtle` header, `tfoot` bold. Numbers: class
   (`?sort=amount&dir=desc`) and every other link on the page (grouping, Active/Finished)
   keeps it (`ExpensesView.params`). Sorting applies inside each group. Do not sort in the
   browser; the server does it so reloads and links agree.
+- **Calendar (Income > Schedule):** a plain `table.calendar` (7 equal columns); every day is one link (`.cal-link`),
+  so picking a day needs no script. Today is a filled pill on the number, the selected day an inset accent outline
+  (no shadow), the selected day's pay period is `--tint`, days of other months are `--subtle`. Shifts are short
+  chips (`9a–5p`, from `--callout-bg`); on a phone the chips give way to a count. The selected day's card and the
+  Pay Period card sit in the side column (stacked under the calendar on a phone). Small forms with labelled boxes
+  use `.shift-form` + `.mini` labels.
+- **Expected From Shifts (Income > Paychecks):** a plain read-only `table.data` in its own card under the
+  editable paychecks table (Check Date, Job, Based On, Hours, Take-Home). "Scheduled" and "Estimated" are words,
+  not colours. Expected checks appear in Cash flow and the dashboard as ordinary income lines named
+  "Cafe (Scheduled)" / "Cafe (Estimated)".
 - **Cash flow detail lines** are visibly lighter than the period rows: a stronger `--tint`,
   an accent rail at the left edge, muted income lines, and the opened period row in bold.
 - **Row actions:** checkbox column `.select-cell` + toolbar "Change / Delete selected";
@@ -242,7 +252,7 @@ row separators, uppercase 0.8rem `--subtle` header, `tfoot` bold. Numbers: class
   under Net. A detail line is `date + name` only: no category and no explanatory suffix such
   as "(paycheck)" (the column already says what it is). Money out uses `.outflow` with a real
   minus sign; a negative net uses `.negative`.
-- **Add a record (all list pages: Income, Categories, Cards):** a primary `+ Add <thing>`
+- **Add a record (all list pages: Income, Categories, Cards, Jobs):** a primary `+ Add <thing>`
   button at the top (`.toolbar`) opens an empty draft row (`tr.draft-row`) as the first table
   row. Fill it and press Enter or leave the row to save; leave it blank, or press Escape, to
   cancel. Never a separate "Add" card with its own form above the table. Required fields are

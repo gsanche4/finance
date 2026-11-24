@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import date
 from uuid import UUID
 
 from flask import (
@@ -39,6 +40,10 @@ from budget_planner.storage.merchant_link import (
     link_merchants,
 )
 from budget_planner.storage.paycheck_csv import load_paychecks
+from budget_planner.storage.job_csv import load_jobs
+from dateutil.relativedelta import relativedelta
+from budget_planner.domain.projection import expected_checks, with_expected_paychecks
+from budget_planner.storage.shift_csv import load_shifts
 from budget_planner.web.dashboard import dashboard_view
 from budget_planner.web.expenses import (
     GROUPINGS,
@@ -108,6 +113,23 @@ def _paychecks() -> list[Paycheck]:
     return _read(load_paychecks, "PAYCHECKS_PATH")
 
 
+def _jobs():
+    return _read(load_jobs, "JOBS_PATH")
+
+
+def _shifts():
+    return _read(load_shifts, "SHIFTS_PATH")
+
+
+def _income_through(through: date) -> list[Paycheck]:
+    """Entered paychecks plus the ones your jobs' shifts say to expect, up to `through`."""
+    return with_expected_paychecks(_jobs(), _shifts(), _paychecks(), _today(), through)
+
+
+def _expected_checks(through: date):
+    return expected_checks(_jobs(), _shifts(), _paychecks(), _today(), through)
+
+
 def _category_names() -> list[str]:
     """Every category, for the forms' suggestions (including ones with no expense yet)."""
     from budget_planner.domain.category import category_counts
@@ -169,6 +191,10 @@ def register_pages(app: Flask) -> None:
     from budget_planner.web.income_pages import register_income_pages
     register_card_pages(app)
     register_income_pages(app)
+    from budget_planner.web.job_pages import register_job_pages
+    register_job_pages(app)
+    from budget_planner.web.schedule_pages import register_schedule_pages
+    register_schedule_pages(app)
     from budget_planner.web.report_pages import register_report_pages
     register_report_pages(app)
     from budget_planner.web.category_pages import register_category_pages
@@ -182,7 +208,8 @@ def register_pages(app: Flask) -> None:
 
     @app.route("/")
     def dashboard():
-        view = dashboard_view(_expenses(), _paychecks(), _today())
+        paychecks = _income_through(_today() + relativedelta(months=2))
+        view = dashboard_view(_expenses(), paychecks, _today())
         return render_template("dashboard.html", view=view)
 
     # ---- the expenses list -------------------------------------------------

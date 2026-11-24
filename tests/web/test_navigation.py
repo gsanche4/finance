@@ -22,18 +22,18 @@ class TestMainMenu(WebTestCase):
         )
 
     def test_manage_is_the_current_entry_on_each_page_under_it(self):
-        for path in ("/categories", "/merchants", "/cards"):
+        for path in ("/categories", "/merchants", "/cards", "/jobs"):
             with self.subTest(path=path):
                 _, html = self.get_page(path)
                 current = [text for text, _, here in links(html, "Main") if here]
                 self.assertEqual(current, ["Manage"])
 
     def test_the_manage_pages_share_one_tab_strip_that_marks_the_open_one(self):
-        for path, label in (("/categories", "Categories"), ("/merchants", "Merchants"), ("/cards", "Cards")):
+        for path, label in (("/categories", "Categories"), ("/merchants", "Merchants"), ("/cards", "Cards"), ("/jobs", "Jobs")):
             with self.subTest(path=path):
                 _, html = self.get_page(path)
                 tabs = links(html, "Manage")
-                self.assertEqual([t for t, _, _ in tabs], ["Categories", "Merchants", "Cards"])
+                self.assertEqual([t for t, _, _ in tabs], ["Categories", "Merchants", "Cards", "Jobs"])
                 self.assertEqual([t for t, _, here in tabs if here], [label])
 
     def test_other_pages_do_not_highlight_manage(self):

@@ -1,5 +1,5 @@
 import re
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from decimal import Decimal
 
 from budget_planner.domain.date_range import DateRange
@@ -53,6 +53,18 @@ def titled(text: str) -> str:
     return re.sub(r"[\w']+", fix, text)
 
 
+def clock(moment: time) -> str:
+    """"9a", "5:30p", "12p" (noon) and "12a" (midnight): short enough for a calendar cell."""
+    hour = moment.hour % 12 or 12
+    minutes = f":{moment.minute:02d}" if moment.minute else ""
+    return f"{hour}{minutes}{'a' if moment.hour < 12 else 'p'}"
+
+
+def hours(minutes: int) -> str:
+    """Minutes as hours without trailing zeros: 450 -> "7.5", 480 -> "8", 20 -> "0.33"."""
+    return f"{Decimal(minutes) / 60:.2f}".rstrip("0").rstrip(".") or "0"
+
+
 FILTERS = {
     "titled": titled,
     "period": period,
@@ -61,4 +73,6 @@ FILTERS = {
     "long_date": long_date,
     "month_year": month_year,
     "percent": percent,
+    "clock": clock,
+    "hours": hours,
 }

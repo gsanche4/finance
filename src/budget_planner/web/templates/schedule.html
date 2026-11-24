@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, income_tabs %}
+{% block title %}Income · Budget{% endblock %}
+
+{# One shift's start, end and meal boxes; `id` keeps the labels of several forms apart. #}
+{% macro time_boxes(id, values) -%}
+  <label class="mini" for="start-{{ id }}"><span>Start</span>
+    <input id="start-{{ id }}" name="start" type="time" value="{{ values.start }}" required></label>
+  <label class="mini" for="end-{{ id }}"><span>End</span>
+    <input id="end-{{ id }}" name="end" type="time" value="{{ values.end }}" required></label>
+  <label class="mini mini-narrow" for="meal-{{ id }}"><span>Meal (min)</span>
+    <input id="meal-{{ id }}" name="meal_minutes" type="text" inputmode="numeric"
+           value="{{ values.meal_minutes }}" autocomplete="off"></label>
+{%- endmacro %}
+
+{# What really happened: blank means as scheduled. #}
+{% macro actual_boxes(id, values) -%}
+  <label class="mini" for="actual-start-{{ id }}"><span>Actual start</span>
+    <input id="actual-start-{{ id }}" name="actual_start" type="time" value="{{ values.actual_start }}"></label>
+  <label class="mini" for="actual-end-{{ id }}"><span>Actual end</span>
+    <input id="actual-end-{{ id }}" name="actual_end" type="time" value="{{ values.actual_end }}"></label>
+  <label class="mini mini-narrow" for="actual-meal-{{ id }}"><span>Actual meal</span>
+    <input id="actual-meal-{{ id }}" name="actual_meal_minutes" type="text" inputmode="numeric"
+           value="{{ values.actual_meal_minutes }}" autocomplete="off"></label>
+{%- endmacro %}
+
+{% macro problems(errors) -%}
+  {% if errors %}
+    <p class="note error" role="alert">
+      {% for problem in errors.values() %}<strong>Problem:</strong> {{ problem }}{% if not loop.last %}; {% endif %}{% endfor %}
+    </p>
+  {% endif %}
+{%- endmacro %}
+
+{% block content %}
+<h1>Income</h1>
+{{ income_tabs('schedule') }}
+
+{% if not view.jobs %}
+<section class="card">
+  <p class="empty">No jobs yet. Add one under <a href="{{ url_for('jobs') }}">Manage, Jobs</a>.</p>
+</section>
+{% else %}
+<div class="grid">
+  <section class="card" aria-labelledby="month-heading">
+    <div class="page-head">
+      <h2 id="month-heading">{{ view.month|month_year }}</h2>
+      <nav class="toolbar cal-nav" aria-label="Month">
+        <a class="chip" href="{{ url_for('income', view='schedule', month=view.previous_month.strftime('%Y-%m')) }}" aria-label="Previous month">&lsaquo; Prev</a>
+        <a class="chip" href="{{ url_for('income', view='schedule', day=view.today.isoformat()) }}">Today</a>
+        <a class="chip" href="{{ url_for('income', view='schedule', month=view.next_month.strftime('%Y-%m')) }}" aria-label="Next month">Next &rsaquo;</a>
+      </nav>
+    </div>
+    <table class="calendar" id="calendar">
+      <caption class="sr-only">Shifts in {{ view.month|month_year }}</caption>
+      <thead>
+        <tr>{% for name in ('Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat') %}<th scope="col">{{ name }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+      {% for week in view.weeks %}
+        <tr>
+        {% for each in week %}
+          <td class="cal-day{% if not each.in_month %} outside{% endif %}{% if each.is_today %} today{% endif %}{% if each.is_selected %} selected{% endif %}{% if each.in_period %} in-period{% endif %}">
+            <a class="cal-link" href="{{ url_for('income', view='schedule', day=each.day.isoformat()) }}"
+               aria-label="{{ each.day|long_date }}{% if each.shifts %}, {{ each.shifts|length }} shift{{ 's' if each.shifts|length != 1 }}{% endif %}"
+               {% if each.is_selected %}aria-current="date"{% endif %}>
+              <span class="cal-num">{{ each.day.day }}</span>
+              {% for shift in each.shifts %}
+                <span class="cal-shift hide-narrow{% if shift.has_actuals %} edited{% endif %}"{% if shift.has_actuals %} title="Differs from the schedule"{% endif %}>{% if view.several_jobs %}{{ view.job_names.get(shift.job_id, '?')|titled }} {% endif %}{{ shift.worked_start|clock }}&ndash;{{ shift.worked_end|clock }}</span>
+              {% endfor %}
+              {% if each.shifts %}<span class="cal-count">{{ each.shifts|length }}</span>{% endif %}
+            </a>
+          </td>
+        {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <div class="side">
+    <section class="card" id="day-card" aria-labelledby="day-heading">
+      <h2 id="day-heading">{{ view.selected|long_date }}</h2>
+      {% if view.day_shifts %}
+        {% for row in view.day_shifts %}
+          {% set shift = row.shift %}
+          {% set mine = target == shift.id|string %}
+          {% set shown = values if mine else {
+            'start': shift.start.strftime('%H:%M'), 'end': shift.end.strftime('%H:%M'),
+            'meal_minutes': shift.meal_minutes,
+            'actual_start': shift.actual_start.strftime('%H:%M') if shift.actual_start else '',
+            'actual_end': shift.actual_end.strftime('%H:%M') if shift.actual_end else '',
+            'actual_meal_minutes': '' if shift.actual_meal_minutes is none else shift.actual_meal_minutes} %}
+          <div class="shift-row" data-shift="{{ shift.id }}">
+            <p class="shift-title">
+              {% if view.several_jobs %}<strong>{{ row.job_name|titled }}</strong> · {% endif %}{{ shift.paid_minutes|hours }} h paid
+              {% if row.difference_minutes %}
+                <span class="shift-change" data-change>
+                  (scheduled {{ shift.scheduled_paid_minutes|hours }} h,
+                  {{ '+' if row.difference_minutes > 0 else '−' }}{{ row.difference_minutes|abs|hours }} h,
+                  {{ '+' if row.difference_minutes > 0 else '−' }}{{ row.difference_abs|dollars }})
+                </span>
+              {% endif %}
+            </p>
+            <form method="post" action="{{ url_for('shift_edit', shift_id=shift.id) }}" class="shift-form">
+              {{ csrf() }}
+              {{ time_boxes(shift.id, shown) }}
+              {{ actual_boxes(shift.id, shown) }}
+              <button type="submit" class="btn">Save</button>
+            </form>
+            {% if mine %}{{ problems(errors) }}{% endif %}
+            <form method="post" action="{{ url_for('shift_delete', shift_id=shift.id) }}" class="inline">
+              {{ csrf() }}
+              <button type="submit" class="btn btn-danger" data-action="delete-shift">Delete</button>
+            </form>
+          </div>
+        {% endfor %}
+      {% else %}
+        <p class="empty" id="day-empty">No shifts this day.</p>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('shift_add') }}" class="shift-form add-shift" id="add-shift-form">
+        {{ csrf() }}
+        <input type="hidden" name="day" value="{{ view.selected.isoformat() }}">
+        {% set mine = target == 'new' %}
+        {% if view.several_jobs %}
+          <label class="sr-only" for="add-job">Job</label>
+          <select id="add-job" name="job_id">
+            {% for job in view.jobs %}<option value="{{ job.id }}"{% if mine and values.job_id == job.id|string %} selected{% endif %}>{{ job.name|titled }}</option>{% endfor %}
+          </select>
+        {% else %}
+          <input type="hidden" name="job_id" value="{{ view.jobs[0].id }}">
+        {% endif %}
+        {{ time_boxes('new', values if mine else {'start': '', 'end': '', 'meal_minutes': view.default_meal_minutes}) }}
+        <button type="submit" class="btn btn-primary">Add shift</button>
+      </form>
+      {% if mine %}{{ problems(errors) }}{% endif %}
+    </section>
+
+    <section class="card" id="pay-period" aria-labelledby="period-heading">
+      <h2 id="period-heading">Pay Period</h2>
+      {% for item in view.periods %}
+        {% if view.several_jobs %}<p class="shift-title"><strong>{{ item.job.name|titled }}</strong></p>{% endif %}
+        {% if item.pay %}
+          <dl class="totals">
+            <dt>Period</dt><dd>{{ item.pay.date_range|period }}</dd>
+            <dt>Check date</dt><dd>{{ item.pay.check_date|short_date }}</dd>
+            <dt>Shifts</dt><dd>{{ item.pay.shifts|length }}</dd>
+            <dt>Hours</dt><dd>{{ item.pay.paid_minutes|hours }} h</dd>
+            <dt>Before tax</dt><dd>{{ item.pay.gross|dollars }}</dd>
+            {% if item.job.tax_percent %}
+              <dt>Take-home ({{ item.job.take_home_percent|percent }})</dt>
+            {% else %}
+              <dt>Take-home</dt>
+            {% endif %}
+            <dd class="strong">{{ item.pay.take_home|dollars }}</dd>
+          </dl>
+          {% if item.estimate %}
+            <p class="note" id="estimate-note">No shifts here yet. Expecting about
+              {{ item.estimate.take_home|dollars }} take-home, from
+              {% if item.job.estimated_hours is not none %}the {{ item.estimate.paid_minutes|hours }} h you set for this job.
+              {% else %}your average of {{ item.estimate.paid_minutes|hours }} h.{% endif %}</p>
+          {% endif %}
+        {% else %}
+          <p class="empty">This day is before the first pay period of {{ item.job.name|titled }}.</p>
+        {% endif %}
+      {% endfor %}
+    </section>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

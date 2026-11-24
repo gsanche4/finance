@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf %}
+{% block title %}Delete {{ job.name|titled }} · Budget{% endblock %}
+{% block content %}
+<h1>Delete {{ job.name|titled }}?</h1>
+<section class="card">
+  {% if count %}
+    <p>{{ count }} shift{{ 's' if count != 1 }} for this job will be deleted with it. Paychecks you
+      entered by hand stay. This cannot be undone.</p>
+  {% else %}
+    <p>This job has no shifts. This cannot be undone.</p>
+  {% endif %}
+  <form method="post" action="{{ here() }}" class="actions">
+    {{ csrf() }}
+    <button type="submit" class="btn btn-danger" id="confirm-delete">Delete {{ job.name }}</button>
+    <a class="btn btn-plain" href="{{ url_for('jobs') }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}

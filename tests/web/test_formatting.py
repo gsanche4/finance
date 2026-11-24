@@ -54,7 +54,7 @@ class TestFormatting(unittest.TestCase):
 
     def test_every_helper_is_available_to_the_templates(self):
         self.assertEqual(
-            set(FILTERS), {"dollars", "short_date", "long_date", "month_year", "percent", "titled", "period"}
+            set(FILTERS), {"dollars", "short_date", "long_date", "month_year", "percent", "titled", "period", "clock", "hours"}
         )
 
 

@@ -18,7 +18,12 @@ from budget_planner.web.income import (
     newest_first,
 )
 from budget_planner.web.messages import add_message
-from budget_planner.web.pages import _paychecks, _write_to
+from budget_planner.web.schedule_pages import schedule_page
+from datetime import timedelta
+
+from dateutil.relativedelta import relativedelta
+
+from budget_planner.web.pages import _expected_checks, _jobs, _paychecks, _today, _write_to
 
 TEXT = {"Content-Type": "text/plain; charset=utf-8"}
 
@@ -47,7 +52,20 @@ def _chosen(source) -> list[Paycheck]:
 def register_income_pages(app: Flask) -> None:
     @app.route("/income")
     def income():
-        return render_template("income.html", paychecks=newest_first(_paychecks()))
+        """Paychecks, or the shift calendar. With no `view`, the calendar once a job exists."""
+        view = request.args.get("view") or ("schedule" if _jobs() else "paychecks")
+        if view == "schedule":
+            return schedule_page()
+        # Checks from the last two weeks to three months ahead that you have not entered yet.
+        today = _today()
+        expected = [
+            check for check in _expected_checks(today + relativedelta(months=3))
+            if check.check_date >= today - timedelta(days=14)
+        ]
+        return render_template(
+            "income.html", paychecks=newest_first(_paychecks()),
+            expected=expected, has_jobs=bool(_jobs()),
+        )
 
     @app.post("/income/add")
     def paycheck_add():
