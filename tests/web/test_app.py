@@ -36,7 +36,7 @@ class TestDashboardPage(WebTestCase):
 
         self.assertEqual(
             merchants,
-            ["NJCLASS Student loan", "Dentist", "Gym Membership", "Phone Co Phone bill"],
+            ["NJCLASS Student loan", "Dentist not tracked", "Gym Membership not tracked", "Phone Co Phone bill not tracked"],
         )
 
     def test_each_row_shows_category_amount_and_due_date(self):
@@ -49,7 +49,7 @@ class TestDashboardPage(WebTestCase):
         loan = rows[1]
 
         self.assertIn("overdue", loan["class"])
-        self.assertIn("OVERDUE", loan["cells"][4])
+        self.assertIn("6 days overdue", loan["cells"][3])
 
     def test_bills_in_the_current_pay_window_have_their_own_class(self):
         rows = table_rows(self.html, "upcoming")
@@ -119,12 +119,12 @@ class TestDashboardPage(WebTestCase):
     def test_every_table_header_says_what_it_heads(self):
         self.assertIn('scope="col"', self.html)
 
-    def test_there_is_no_legend_because_the_status_column_says_it_in_words(self):
+    def test_there_is_no_status_column_or_legend_because_the_due_cell_says_it_in_words(self):
         text = visible_text(self.html)
 
         self.assertNotIn("not confirmed as paid", text)
-        self.assertIn("OVERDUE", text)
-        self.assertIn("this pay window", text)
+        self.assertNotIn("Status", text)
+        self.assertIn("days overdue", text)
 
 
 class TestWithoutData(WebTestCase):

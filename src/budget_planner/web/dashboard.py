@@ -32,6 +32,7 @@ class UpcomingRow:
     overdue: bool
     in_window: bool   # due inside the current pay window
     tracked: bool     # missed payments are watched for this bill
+    days_overdue: int = 0   # whole days past the due date (0 when not overdue)
 
 
 @dataclass(frozen=True)
@@ -110,6 +111,7 @@ def dashboard_view(
                 and window_range.contains(occurrence.due_date)
             ),
             tracked=occurrence.expense.paid_through is not None,
+            days_overdue=max(0, (today - occurrence.due_date).days) if is_overdue(occurrence, today) else 0,
         )
         for occurrence in occurrences
     ]

@@ -133,6 +133,7 @@ tr.overdue td { color: var(--danger); background: var(--danger-bg); font-weight:
 
 
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+#income-summary { margin-bottom: 16px; }
 .owed-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
 .owed-head h2 { margin: 0; }
 .owed-total { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
@@ -189,6 +190,7 @@ form.inline { display: inline; margin: 0; }
 .actions-cell { white-space: nowrap; text-align: right !important; }
 .actions-cell > * { margin-left: 4px; }
 
+.overdue-note { color: var(--danger); font-size: 0.8rem; font-weight: 700; }
 .badge-muted { color: var(--subtle); background: transparent; border: 1px dashed var(--border); }
 .note { color: var(--subtle); font-size: 0.8rem; margin: 6px 0 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
