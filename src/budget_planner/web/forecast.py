@@ -75,8 +75,13 @@ def forecast_view(
     by: str,
     months: int,
 ) -> ForecastView:
-    """Income and bills from today over `months` months, by month or by pay check."""
-    date_range = DateRange.months_from(today, months)
+    """Income and bills over `months` months, by month or by pay check.
+
+    By month: whole calendar months, this one first. By pay check: from today,
+    in whole pay windows.
+    """
+    first_day = today.replace(day=1) if by == "month" else today
+    date_range = DateRange.months_from(first_day, months)
     build = forecast_by_check if by == "check" else forecast_by_month
     forecast = build(expenses, paychecks, date_range, today)
 

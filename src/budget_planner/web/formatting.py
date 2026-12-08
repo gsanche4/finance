@@ -37,6 +37,8 @@ def period(date_range: DateRange) -> str:
     if date_range.is_calendar_month:
         return date_range.start.strftime("%B %Y")
     last = date_range.end - timedelta(days=1)
+    if date_range.start.day == 1 and date_range.end.day == 1 and date_range.days > 31:
+        return f"{date_range.start:%B %Y} to {last:%B %Y}"
     return f"{short_date(date_range.start)} to {short_date(last)}"
 
 

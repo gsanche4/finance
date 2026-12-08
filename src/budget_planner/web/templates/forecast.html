@@ -9,7 +9,7 @@
 <h1>Cash flow</h1>
 
 <form method="get" action="{{ url_for('forecast') }}" class="toolbar" id="forecast-form" novalidate>
-  <label for="months">Months ahead</label>
+  <label for="months">Months to show</label>
   <input id="months" name="months" type="text" inputmode="numeric" size="3" value="{{ months_text }}">
   <label for="by">Group by</label>
   <select id="by" name="by">

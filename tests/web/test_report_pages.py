@@ -45,12 +45,20 @@ class ForecastPageTests(WebTestCase):
         self.assertEqual(["▸ 11/24/26 to 12/23/26", "$1,250.00", "−$181.98", "$1,068.02"], rows[3])
         self.assertEqual(["Total", "$2,450.00", "−$328.96", "$2,121.04"], rows[-1])
 
-    def test_by_month_has_partial_months(self):
-        _, html = self.get_page("/forecast?by=month")
+    def test_by_month_shows_whole_calendar_months_starting_with_this_one(self):
+        _, html = self.get_page("/forecast?by=month&months=3")
         rows = rows_of(html)
 
-        self.assertEqual("▸ 11/13/26 to 11/30/26", rows[2][0])
-        self.assertEqual("▸ December 2026", rows[3][0])
+        self.assertEqual(
+            ["▸ November 2026", "▸ December 2026", "▸ January 2027", "Total"], [r[0] for r in rows[1:]]
+        )
+        self.assertIn("By Month: November 2026 to January 2027", visible_text(html))
+
+    def test_by_month_counts_this_months_overdue_bill_once_inside_the_month(self):
+        _, html = self.get_page("/forecast?by=month&months=1")
+
+        self.assertNotIn("Overdue (unpaid)", visible_text(html))
+        self.assertEqual(1, [line[0] for line in groups_of(html)[0]].count("11/07/26 NJCLASS Student Loan OVERDUE"))
 
     def test_money_out_is_shown_in_the_expense_style_and_a_loss_as_negative(self):
         _, html = self.get_page("/forecast?by=month&months=3")
