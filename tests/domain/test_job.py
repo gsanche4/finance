@@ -5,6 +5,7 @@ from decimal import Decimal
 from budget_planner.domain.date_range import DateRange
 from budget_planner.domain.job import Job
 from budget_planner.domain.money import Money
+from budget_planner.domain.pay_calendar import PayFrequency
 from budget_planner.domain.payment_frequency import PaymentFrequency
 
 
@@ -30,8 +31,8 @@ class TestJobValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             _job(hourly_rate=Money.zero())
 
-    def test_only_weekly_and_biweekly_are_allowed(self):
-        for frequency in (PaymentFrequency.MONTHLY, PaymentFrequency.ONCE):
+    def test_an_expense_frequency_is_not_a_way_to_pay_a_job(self):
+        for frequency in (PaymentFrequency.MONTHLY, PaymentFrequency.WEEKLY):
             with self.subTest(frequency=frequency):
                 with self.assertRaises(ValueError):
                     _job(frequency=frequency)
@@ -70,7 +71,7 @@ class TestJobValidation(unittest.TestCase):
 
     def test_a_weekly_job_has_a_smaller_limit(self):
         with self.assertRaises(ValueError):
-            _job(frequency=PaymentFrequency.WEEKLY, estimated_hours=Decimal("169"))
+            _job(frequency=PayFrequency.WEEKLY, estimated_hours=Decimal("169"))
 
     def test_same_id_means_same_job_even_when_edited(self):
         job = _job()
@@ -85,7 +86,7 @@ class TestCheckDates(unittest.TestCase):
         self.assertEqual(job.check_date(2), date(2026, 11, 20))
 
     def test_weekly_checks_are_seven_days_apart(self):
-        job = _job(frequency=PaymentFrequency.WEEKLY)
+        job = _job(frequency=PayFrequency.WEEKLY)
         self.assertEqual(job.check_date(1), date(2026, 10, 30))
 
     def test_check_dates_between_lists_those_inside_the_range(self):
@@ -124,7 +125,7 @@ class TestPayPeriod(unittest.TestCase):
         )
 
     def test_a_weekly_period_is_seven_days(self):
-        job = _job(frequency=PaymentFrequency.WEEKLY)
+        job = _job(frequency=PayFrequency.WEEKLY)
         self.assertEqual(job.pay_period(job.check_date(0)).days, 7)
 
     def test_the_lag_moves_the_period(self):

@@ -243,27 +243,32 @@ class ScheduleWebTestCase(WebTestCase):
 
 
 class TestIncomePageViews(WebTestCase):
-    def test_without_a_job_income_opens_on_paychecks(self):
+    def test_income_opens_on_paychecks(self):
         _, html = self.get_page("/income")
         self.assertIn('id="income-table"', html)
 
-    def test_the_switch_offers_both_views_and_marks_the_open_one(self):
-        _, html = self.get_page("/income?view=paychecks")
-        nav = re.search(r'<nav[^>]*aria-label="Income"[^>]*>(.*?)</nav>', html, re.S).group(1)
-
-        self.assertEqual(re.findall(r">([^<]+)</a>", nav), ["Schedule", "Paychecks"])
-        self.assertEqual(re.findall(r'class="chip active"[^>]*>([^<]+)<', nav), ["Paychecks"])
+    def test_without_an_hourly_job_there_is_no_schedule_tab(self):
+        _, html = self.get_page("/income")
+        self.assertNotIn('aria-label="Income"', html)
 
     def test_the_schedule_with_no_jobs_points_to_the_jobs_page(self):
         _, html = self.get_page("/income?view=schedule")
-        self.assertIn("No jobs yet. Add one under Manage, Jobs", visible_text(html))
+        self.assertIn("Shifts are for hourly jobs. Add one under Manage, Jobs", visible_text(html))
         self.assertNotIn('id="calendar"', html)
 
 
 class TestSchedulePage(ScheduleWebTestCase):
-    def test_with_a_job_income_opens_on_the_calendar(self):
+    def test_with_an_hourly_job_income_still_opens_on_paychecks(self):
         _, html = self.get_page("/income")
-        self.assertIn('id="calendar"', html)
+        self.assertIn('id="income-table"', html)
+        self.assertNotIn('id="calendar"', html)
+
+    def test_the_switch_offers_both_views_paychecks_first_and_marks_the_open_one(self):
+        _, html = self.get_page("/income?view=schedule")
+        nav = re.search(r'<nav[^>]*aria-label="Income"[^>]*>(.*?)</nav>', html, re.S).group(1)
+
+        self.assertEqual(re.findall(r">([^<]+)</a>", nav), ["Paychecks", "Schedule"])
+        self.assertEqual(re.findall(r'class="chip active"[^>]*>([^<]+)<', nav), ["Schedule"])
         self.assertIn("November 2026", visible_text(html))
 
     def test_paychecks_are_still_one_click_away(self):

@@ -60,9 +60,8 @@ def _chosen(source) -> list[Paycheck]:
 def register_income_pages(app: Flask) -> None:
     @app.route("/income")
     def income():
-        """Paychecks, or the shift calendar. With no `view`, the calendar once a job exists."""
-        view = request.args.get("view") or ("schedule" if _jobs() else "paychecks")
-        if view == "schedule":
+        """Paychecks, or with `view=schedule` the shift calendar."""
+        if request.args.get("view") == "schedule":
             return schedule_page()
         # Checks from the last two weeks to three months ahead that you have not entered yet.
         today = _today()
@@ -80,6 +79,7 @@ def register_income_pages(app: Flask) -> None:
         return render_template(
             "income.html", paychecks=newest_first(entered),
             expected=expected, has_jobs=bool(_jobs()),
+            hourly_jobs=[job for job in _jobs() if not job.is_salaried],
             years=years, year=year,
             summary=summarize_income(in_year),
             by_source=summarize_by_source(in_year),

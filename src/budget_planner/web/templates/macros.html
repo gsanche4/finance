@@ -90,11 +90,14 @@
   {%- if amount.amount > 0 %}<span class="outflow">−{{ amount|dollars }}</span>{% else %}{{ amount|dollars }}{% endif -%}
 {%- endmacro %}
 
-{# The two views of the Income page: the shift calendar and the paychecks table. #}
-{% macro income_tabs(current) -%}
+{# The two views of the Income page. The shift calendar is only for hourly jobs,
+   so without one there is nothing to switch between. #}
+{% macro income_tabs(current, hourly_jobs) -%}
+{% if hourly_jobs %}
 <nav class="toolbar" aria-label="Income">
-  {% for view, label in (('schedule', 'Schedule'), ('paychecks', 'Paychecks')) %}
+  {% for view, label in (('paychecks', 'Paychecks'), ('schedule', 'Schedule')) %}
     <a class="chip{% if view == current %} active{% endif %}" href="{{ url_for('income', view=view) }}"{% if view == current %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
+{% endif %}
 {%- endmacro %}

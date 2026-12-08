@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, field, select_field %}
+{% block title %}{% if job %}Edit {{ job.name|titled }}{% else %}Add Job{% endif %} · Budget{% endblock %}
+{% block content %}
+<h1>{% if job %}Edit Job{% else %}Add Job{% endif %}</h1>
+
+{% if errors %}
+  <p class="callout callout-error" role="alert" id="form-errors">
+    Please fix {{ errors|length }} problem{{ 's' if errors|length != 1 }} below.
+  </p>
+{% endif %}
+
+<section class="card">
+  <form method="post" action="{{ here() }}" id="job-form" novalidate>
+    {{ csrf() }}
+    <h2>Pay</h2>
+    <div class="form-grid">
+      {{ field('name', 'Job', values, errors) }}
+      {{ select_field('pay_type', 'Paid by', values, errors, [('hourly', 'The hour'), ('salary', 'Annual salary')]) }}
+      <div data-when="pay_type" data-is="hourly">
+        {{ field('hourly_rate', 'Hourly rate', values, errors, help='For example 18.50') }}
+      </div>
+      <div data-when="pay_type" data-is="salary">
+        {{ field('annual_salary', 'Annual salary (before tax)', values, errors, help='For a whole year, for example 65,000. It is split evenly over your checks.') }}
+      </div>
+      {{ field('tax_percent', 'Tax percent', values, errors, help='About how much comes out of each check. 20 means you keep 80%. Blank means none.') }}
+    </div>
+
+    <h2>Pay Schedule</h2>
+    <div class="form-grid">
+      {{ select_field('frequency', 'How often are you paid?', values, errors, frequency_options) }}
+    </div>
+
+    <div data-when="frequency" data-is="semimonthly">
+      <h3>Your Two Paydays Each Month</h3>
+      <p class="note">Each pay period begins the day after the other one ends. Already filled in: the 1st to the
+        15th is paid on the 15th, and the 16th to the last day is paid on the last day.</p>
+      {% for number, heading in (('1', 'One payday'), ('2', 'The other payday')) %}
+        <fieldset class="payday">
+          <legend>{{ heading }}</legend>
+          <div class="form-grid">
+            {{ select_field('pay_day_' ~ number, 'Pay date (day of the month)', values, errors, day_options) }}
+            {{ select_field('through_day_' ~ number, 'Its pay period ends (day of the month)', values, errors, day_options) }}
+          </div>
+        </fieldset>
+      {% endfor %}
+    </div>
+
+    <h3>A Starting Paycheck</h3>
+    <p class="note">Copy one paycheck from your payroll calendar or a pay stub. The app counts forward from it,
+      and moves a payday on a weekend or bank holiday to the business day before.</p>
+    <p class="note" data-when="frequency" data-is="weekly biweekly">Pick a paycheck that arrived on your usual
+      weekday, not one moved by a holiday.</p>
+    <div class="form-grid form-grid-3">
+      <div data-when="frequency" data-is="weekly biweekly">
+        {{ field('period_start', 'Pay period begins', values, errors, kind='date') }}
+      </div>
+      <div data-when="frequency" data-is="weekly biweekly">
+        {{ field('period_end', 'Pay period ends', values, errors, kind='date') }}
+      </div>
+      {{ field('first_check_date', 'Pay date', values, errors, kind='date') }}
+    </div>
+
+    <h2>Optional</h2>
+    <div class="form-grid">
+      {{ field('end_date', 'Last day at this job (blank if ongoing)', values, errors, kind='date') }}
+      <div data-when="pay_type" data-is="hourly">
+        {{ field('unpaid_meal_minutes', 'Unpaid meal minutes per shift', values, errors) }}
+      </div>
+      <div data-when="pay_type" data-is="hourly">
+        {{ field('estimated_hours', 'Estimated hours per pay period', values, errors, help='For periods with no shifts yet. Blank uses your average.') }}
+      </div>
+    </div>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">{% if job %}Save changes{% else %}Add job{% endif %}</button>
+      <a class="btn btn-plain" href="{{ url_for('jobs') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+<script src="{{ url_for('static', filename='job-form.js') }}" defer></script>
+{% endblock %}

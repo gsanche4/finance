@@ -4,23 +4,24 @@ from uuid import UUID
 
 from budget_planner.domain.job import DEFAULT_DAYS_TO_CHECK, Job
 from budget_planner.domain.money import Money
+from budget_planner.domain.pay_calendar import DEFAULT_PAY_DAYS, PayDay, PayFrequency
 from budget_planner.storage.csv_io import (
     cell,
     line_error,
     parse_field,
+    parse_optional_date,
     parse_required_date,
     read_rows,
     write_rows,
 )
 from budget_planner.storage.entity_list import added, removed, replaced
-from budget_planner.storage.expense_csv import parse_frequency
 
 JOB_REQUIRED_COLUMNS = (
     "id", "name", "hourly_rate", "first_check_date", "frequency",
     "days_from_period_end_to_check", "unpaid_meal_minutes", "tax_percent",
 )
-# estimated_hours came later: old files without it still load, and the next save adds it.
-JOB_COLUMNS = (*JOB_REQUIRED_COLUMNS, "estimated_hours")
+# These came later: old files without them still load, and the next save adds them.
+JOB_COLUMNS = (*JOB_REQUIRED_COLUMNS, "estimated_hours", "end_date", "annual_salary", "twice_monthly")
 
 
 def parse_percent(value: str) -> Decimal:
@@ -52,6 +53,32 @@ def parse_whole_number(value: str) -> int:
         raise ValueError(f"not a whole number: {value!r}") from None
 
 
+def parse_pay_frequency(value: str) -> PayFrequency:
+    try:
+        return PayFrequency(value.strip().lower())
+    except ValueError:
+        choices = ", ".join(f.value for f in PayFrequency)
+        raise ValueError(f"not a way a job can pay: {value!r} (use {choices})") from None
+
+
+def parse_optional_money(value: str) -> Money | None:
+    return Money.from_str(value) if value else None
+
+
+def parse_pay_days(value: str) -> tuple[PayDay, ...]:
+    """"15:15 31:31" is two paydays, each "paid on:work through". Blank means the usual ones."""
+    if not value:
+        return DEFAULT_PAY_DAYS
+    try:
+        return tuple(PayDay(*(int(day) for day in pair.split(":", 1))) for pair in value.split())
+    except (ValueError, TypeError):
+        raise ValueError(f"not twice-a-month paydays: {value!r}") from None
+
+
+def pay_days_text(pay_days: tuple[PayDay, ...]) -> str:
+    return " ".join(f"{p.pay_day}:{p.through_day}" for p in pay_days)
+
+
 def ensure_job_name_is_free(jobs: list[Job], job: Job) -> None:
     """Raise ValueError if another job has this name (ignoring case)."""
     for other in jobs:
@@ -64,9 +91,9 @@ def parse_job_row(row: dict) -> Job:
     return Job(
         id=parse_field(row, "id", UUID),
         name=cell(row, "name"),
-        hourly_rate=parse_field(row, "hourly_rate", Money.from_str),
+        hourly_rate=parse_field(row, "hourly_rate", parse_optional_money),
         first_check_date=parse_field(row, "first_check_date", parse_required_date),
-        frequency=parse_field(row, "frequency", parse_frequency),
+        frequency=parse_field(row, "frequency", parse_pay_frequency),
         days_from_period_end_to_check=(
             parse_field(row, "days_from_period_end_to_check", parse_whole_number)
             if cell(row, "days_from_period_end_to_check")
@@ -83,6 +110,9 @@ def parse_job_row(row: dict) -> Job:
             else Decimal("0")
         ),
         estimated_hours=parse_field(row, "estimated_hours", parse_optional_hours),
+        end_date=parse_field(row, "end_date", parse_optional_date),
+        annual_salary=parse_field(row, "annual_salary", parse_optional_money),
+        pay_days=parse_field(row, "twice_monthly", parse_pay_days),
     )
 
 
@@ -90,13 +120,18 @@ def job_to_row(job: Job) -> dict[str, str]:
     return {
         "id": str(job.id),
         "name": job.name,
-        "hourly_rate": format(job.hourly_rate, "f"),
+        "hourly_rate": "" if job.hourly_rate is None else format(job.hourly_rate, "f"),
         "first_check_date": job.first_check_date.isoformat(),
         "frequency": job.frequency.value,
         "days_from_period_end_to_check": str(job.days_from_period_end_to_check),
         "unpaid_meal_minutes": str(job.unpaid_meal_minutes),
         "tax_percent": format(job.tax_percent, "f"),
         "estimated_hours": hours_text(job.estimated_hours),
+        "end_date": job.end_date.isoformat() if job.end_date else "",
+        "annual_salary": "" if job.annual_salary is None else format(job.annual_salary, "f"),
+        "twice_monthly": (
+            pay_days_text(job.pay_days) if job.frequency is PayFrequency.SEMIMONTHLY else ""
+        ),
     }
 
 

@@ -7,15 +7,19 @@
 {% set job = row.job %}
 <tr class="job-row" data-id="{{ job.id }}">
   {{ cell(job, 'name', 'Job', job.name, job.name|titled, 'text') }}
-  {{ cell(job, 'hourly_rate', 'Hourly rate', job.hourly_rate.amount, job.hourly_rate|dollars, 'money', ' num') }}
-  {{ cell(job, 'frequency', 'Pays', job.frequency.value, row.frequency_label, 'select') }}
-  {{ cell(job, 'first_check_date', 'First check', job.first_check_date.isoformat(), job.first_check_date|short_date, 'date', ' hide-narrow') }}
-  {{ cell(job, 'days_from_period_end_to_check', 'Days from the last day of the pay period to the check', job.days_from_period_end_to_check, row.period_ends, 'number', ' hide-medium') }}
-  {{ cell(job, 'unpaid_meal_minutes', 'Unpaid meal minutes', job.unpaid_meal_minutes, job.unpaid_meal_minutes ~ ' min', 'number', ' num hide-medium') }}
+  {{ cell(job, row.pay_field, 'Annual salary' if job.is_salaried else 'Hourly rate', row.pay_amount.amount, row.pay_amount|dollars ~ ' ' ~ row.pay_unit, 'money', ' num') }}
+  <td class="hide-narrow">{{ row.frequency_label }}</td>
+  <td class="hide-narrow hide-medium">{{ row.schedule_text }}</td>
+  <td class="hide-narrow">{{ row.next_check|short_date if row.next_check else '—' }}</td>
+  {{ cell(job, 'end_date', 'Last day (clear it if the job is ongoing)', job.end_date.isoformat() if job.end_date else '', job.end_date|short_date if job.end_date else 'Ongoing', 'date', ' hide-narrow') }}
   {{ cell(job, 'tax_percent', 'Tax percent', row.tax_text, row.tax_text ~ '%', 'percent', ' num hide-narrow') }}
-  {{ cell(job, 'take_home_percent', 'Take-home percent', row.take_home_text, row.take_home_text ~ '%', 'percent', ' num hide-narrow') }}
-  {{ cell(job, 'estimated_hours', 'Estimated hours per pay period (blank uses your average)', row.estimated_hours_value, row.estimated_hours_text, 'number', ' num hide-narrow') }}
+  {% if job.is_salaried %}
+    <td class="num hide-narrow"><span class="subtle">—</span></td>
+  {% else %}
+    {{ cell(job, 'estimated_hours', 'Estimated hours per pay period (blank uses your average)', row.estimated_hours_value, row.estimated_hours_text, 'number', ' num hide-narrow') }}
+  {% endif %}
   <td class="actions-cell">
+    <a class="row-edit" href="{{ url_for('job_edit', job_id=job.id) }}" aria-label="Edit {{ job.name }}">Edit</a>
     <a class="row-delete" href="{{ url_for('job_delete', job_id=job.id) }}" data-action="delete-job"
        aria-label="Delete {{ job.name }}">Delete</a>
   </td>

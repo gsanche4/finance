@@ -15,13 +15,24 @@ def _to_money(amount: Decimal) -> Money:
 
 
 def gross_pay(job: Job, paid_minutes: int) -> Money:
-    """Hourly rate times the time worked, rounded to the cent once."""
+    """Hourly rate times the time worked, rounded to the cent once.
+
+    Zero for a salaried job: its pay does not depend on the time worked.
+    """
+    if job.is_salaried:
+        return Money.zero()
     return _to_money(job.hourly_rate.amount * paid_minutes / 60)
 
 
 def take_home_pay(job: Job, gross: Money) -> Money:
     """What is left of `gross` after the job's estimated tax."""
     return _to_money(gross.amount * job.take_home_percent / 100)
+
+
+def salary_pay(job: Job, date_range: DateRange) -> Money:
+    """One check of a salaried job, rounded to the cent once."""
+    share = Decimal(job.employed_days(date_range)) / date_range.days
+    return _to_money(job.annual_salary.amount / job.frequency.checks_per_year * share)
 
 
 @dataclass(frozen=True)
@@ -41,19 +52,29 @@ class PeriodPay:
 
 
 def shifts_in_period(job: Job, shifts: list[Shift], date_range: DateRange) -> list[Shift]:
-    """This job's shifts that start inside the range, in time order."""
+    """This job's shifts that start inside the range, in time order.
+
+    Shifts after the job's last day are left out.
+    """
     return sorted(
-        (s for s in shifts if s.job_id == job.id and date_range.contains(s.day)),
+        (
+            s for s in shifts
+            if s.job_id == job.id and date_range.contains(s.day) and job.works_on(s.day)
+        ),
         key=lambda s: (s.day, s.start),
     )
 
 
 def period_pay(job: Job, shifts: list[Shift], check_date: date) -> PeriodPay:
-    """The shifts in the pay period that `check_date` pays for, and their pay."""
+    """The pay of the check arriving on `check_date`.
+
+    Hourly: the shifts in its pay period. Salaried: the year's salary split
+    over its checks, less any days of the period after the job's last day.
+    """
     date_range = job.pay_period(check_date)
-    in_period = shifts_in_period(job, shifts, date_range)
+    in_period = [] if job.is_salaried else shifts_in_period(job, shifts, date_range)
     minutes = sum(shift.paid_minutes for shift in in_period)
-    gross = gross_pay(job, minutes)
+    gross = salary_pay(job, date_range) if job.is_salaried else gross_pay(job, minutes)
     return PeriodPay(
         check_date=check_date,
         date_range=date_range,

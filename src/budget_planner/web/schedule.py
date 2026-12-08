@@ -34,6 +34,7 @@ class ShiftRow:
     job_name: str
     difference_minutes: int          # paid minutes minus scheduled; 0 when as scheduled
     difference: Money                # the same, in dollars before tax
+    counted: bool = True             # False after the job's last day
 
     @property
     def difference_abs(self) -> Money:
@@ -42,11 +43,16 @@ class ShiftRow:
 
 @dataclass(frozen=True)
 class JobPeriod:
-    """One job's pay period around the selected day (pay is None before its first period)."""
+    """One job's pay period around the selected day.
+
+    `pay` is None before its first period, and for a period that starts after
+    the job's last day (`ended`).
+    """
 
     job: Job
     pay: PeriodPay | None
     estimate: ExpectedCheck | None = None    # when the period has no shifts yet: what the average says
+    ended: bool = False
 
 
 @dataclass(frozen=True)
@@ -93,8 +99,13 @@ def schedule_view(
     A `day` picks the month and the selected day. Otherwise a `month` is shown
     with today selected if it is in that month, else its 1st. With neither,
     this month and today.
+
+    Only hourly jobs belong here: a salary needs no shifts. The shaded days are
+    the selected day's pay period of the first job (A to Z) that has one.
     """
-    jobs = sorted(jobs, key=lambda job: job.name.casefold())
+    jobs = sorted((j for j in jobs if not j.is_salaried), key=lambda job: job.name.casefold())
+    hourly = {job.id for job in jobs}
+    shifts = [shift for shift in shifts if shift.job_id in hourly]
     day = parse_day(day_text)
     month = parse_month(month_text)
     if day is not None:
@@ -114,11 +125,14 @@ def schedule_view(
     for job in jobs:
         check = job.check_date_for(selected)
         pay = period_pay(job, shifts, check) if check else None
+        if pay is not None and not job.employed_days(pay.date_range):
+            periods.append(JobPeriod(job, None, None, ended=True))
+            continue
         estimate = None
         if pay is not None and not pay.shifts:
             estimate = expected_check(job, shifts, today, check)
         periods.append(JobPeriod(job, pay, estimate))
-    shaded = periods[0].pay.date_range if periods and periods[0].pay else None
+    shaded = next((p.pay.date_range for p in periods if p.pay), None)
 
     weeks = []
     days = list(calendar.Calendar(firstweekday=6).itermonthdates(month.year, month.month))
@@ -153,4 +167,5 @@ def _shift_row(shift: Shift, jobs: list[Job]) -> ShiftRow:
         job_name=job.name if job else "?",
         difference_minutes=minutes,
         difference=gross_pay(job, minutes) if job else Money.zero(),
+        counted=job.works_on(shift.day) if job else True,
     )

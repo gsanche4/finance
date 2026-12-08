@@ -89,7 +89,7 @@ class TestTaxCellsAndSummary(WebTestCase):
         _, html = self.get_page("/income?view=paychecks")
         text = visible_text(html)
 
-        self.assertIn("Expected From Shifts", text)
+        self.assertIn("Expected From Jobs", text)
         self.assertIn("Total $2,450.00 — — — $2,450.00", text)
 
 
@@ -186,3 +186,4 @@ class TestIncomeCharts(WebTestCase):
         _, html = self.get_page("/income?view=paychecks")
 
         self.assertNotIn("chart-columns", html)
+

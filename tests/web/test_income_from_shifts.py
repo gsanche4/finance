@@ -139,7 +139,7 @@ class TestHoursSetOnTheJob(FromShiftsTestCase):
 
     def test_the_jobs_page_shows_the_hours(self):
         _, html = self.get_page("/jobs")
-        self.assertEqual(table_rows(html, "jobs-table")[1]["cells"][8], "60 h")
+        self.assertEqual(table_rows(html, "jobs-table")[1]["cells"][7], "60 h")
 
     def test_the_cash_flow_estimates_use_it_too(self):
         _, html = self.get_page("/forecast?by=check&months=3")

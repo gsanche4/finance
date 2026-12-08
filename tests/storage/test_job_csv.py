@@ -5,7 +5,7 @@ from uuid import UUID
 
 from budget_planner.domain.job import Job
 from budget_planner.domain.money import Money
-from budget_planner.domain.payment_frequency import PaymentFrequency
+from budget_planner.domain.pay_calendar import PayFrequency
 from budget_planner.storage.csv_io import CsvDataError
 from budget_planner.storage.job_csv import (
     add_job,
@@ -57,7 +57,7 @@ class TestLoadJobs(JobCsvTestCase):
         self.assertEqual(job.name, "Cafe")
         self.assertEqual(job.hourly_rate, Money.from_str("18.50"))
         self.assertEqual(job.first_check_date, date(2026, 10, 23))
-        self.assertEqual(job.frequency, PaymentFrequency.BIWEEKLY)
+        self.assertEqual(job.frequency, PayFrequency.BIWEEKLY)
         self.assertEqual(job.days_from_period_end_to_check, 6)
         self.assertEqual(job.unpaid_meal_minutes, 30)
         self.assertEqual(job.tax_percent, Decimal("10"))
@@ -126,8 +126,8 @@ class TestEstimatedHoursColumn(JobCsvTestCase):
         job.estimated_hours = Decimal("60.0")
         update_job(self.path, job)
 
-        self.assertTrue(self.read().splitlines()[0].endswith(",estimated_hours"))
-        self.assertTrue(self.read().splitlines()[1].endswith(",60"))
+        self.assertTrue(self.read().splitlines()[0].endswith(",estimated_hours,end_date,annual_salary,twice_monthly"))
+        self.assertTrue(self.read().splitlines()[1].endswith(",60,,,"))
         self.assertEqual(load_jobs(self.path)[0].estimated_hours, Decimal("60"))
 
     def test_no_estimate_is_saved_as_a_blank_cell(self):
@@ -138,7 +138,7 @@ class TestEstimatedHoursColumn(JobCsvTestCase):
 class TestSaveJobs(JobCsvTestCase):
     def test_a_saved_job_loads_back_the_same_with_every_field(self):
         job = _job(
-            frequency=PaymentFrequency.WEEKLY,
+            frequency=PayFrequency.WEEKLY,
             days_from_period_end_to_check=3,
             unpaid_meal_minutes=20,
             tax_percent=Decimal("12.5"),
@@ -149,7 +149,7 @@ class TestSaveJobs(JobCsvTestCase):
 
         self.assertEqual(loaded, job)
         self.assertEqual(loaded.hourly_rate, job.hourly_rate)
-        self.assertEqual(loaded.frequency, PaymentFrequency.WEEKLY)
+        self.assertEqual(loaded.frequency, PayFrequency.WEEKLY)
         self.assertEqual(loaded.days_from_period_end_to_check, 3)
         self.assertEqual(loaded.unpaid_meal_minutes, 20)
         self.assertEqual(loaded.tax_percent, Decimal("12.5"))

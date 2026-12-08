@@ -1,10 +1,14 @@
-"""Expected paychecks of hourly jobs, worked out from shifts.
+"""Expected paychecks of your jobs.
+
+A salaried job expects every check ("salary"). For an hourly one it is worked
+out from shifts.
 
 For each check date of a job there are three possible answers, in this order:
 a paycheck you entered (it wins), the shifts scheduled in that pay period
 ("scheduled"), or, for a pay period that has not ended and has no shifts yet,
 an estimate: the hours you set on the job (`estimated_hours`), or when none is
-set, your average of recent finished periods. Amounts are take-home (after the
+set, your average of recent finished periods. A job's last day (`end_date`) stops
+the estimates. Amounts are take-home (after the
 job's estimated tax).
 """
 
@@ -29,6 +33,7 @@ HISTORY_PERIODS = 6
 class Basis(Enum):
     SCHEDULED = "scheduled"
     ESTIMATED = "estimated"
+    SALARY = "salary"
 
 
 @dataclass(frozen=True)
@@ -63,10 +68,9 @@ def average_paid_minutes(
     None when no finished period has any. Periods with no shifts are left out,
     so a quiet fortnight does not drag the estimate down.
     """
-    current = job.check_date_for(today)
-    if current is None:
+    first_open = job.calendar.period_number(today)
+    if job.is_salaried or first_open < 0:
         return None
-    first_open = (current - job.first_check_date).days // job.step_days
     totals = []
     for n in range(first_open - 1, -1, -1):
         minutes = period_pay(job, shifts, job.check_date(n)).paid_minutes
@@ -106,19 +110,26 @@ def expected_check(
     """What one check should be, ignoring entered paychecks; None when nothing is expected.
 
     `average` is average_paid_minutes (worked out when not given); a job's own
-    `estimated_hours` is used instead when it has one.
+    `estimated_hours` is used instead when it has one. An estimate for the
+    period holding the job's last day covers only the days up to it, and
+    nothing is expected for a period that starts after it.
     """
     pay = period_pay(job, shifts, check_date)
-    if pay.paid_minutes > 0:
+    if job.is_salaried:
+        basis, minutes = Basis.SALARY, 0
+    elif pay.paid_minutes > 0:
         basis, minutes = Basis.SCHEDULED, pay.paid_minutes
     else:
         if pay.date_range.end <= today:       # a finished period with no shifts: nothing was worked
             return None
-        minutes = estimate_minutes(job, shifts, today, average)
+        days = job.employed_days(pay.date_range)
+        minutes = estimate_minutes(job, shifts, today, average) if days else None
+        if minutes:
+            minutes = round(minutes * days / pay.date_range.days)
         if not minutes:
             return None
         basis = Basis.ESTIMATED
-    gross = gross_pay(job, minutes)
+    gross = pay.gross if job.is_salaried else gross_pay(job, minutes)
     take_home = take_home_pay(job, gross)
     if take_home.amount <= 0:
         return None

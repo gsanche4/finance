@@ -226,6 +226,10 @@ row separators, uppercase 0.8rem `--subtle` header, `tfoot` bold. Numbers: class
   "Starts Later" (no Next Due column, since First Due says it; "in N days" under it) then "Finished".
   A state that hides records must be a visible switch with a count, never a hidden toggle.
   Anything still owed, even on an ended expense, stays in Active and overdue.
+- **When a record has many settings (Jobs):** add and edit use a form page, not a draft row;
+  the table keeps click-to-edit for simple values and an Edit link for the rest. Boxes that
+  apply to only one choice carry `data-when`/`data-is` and are hidden by a small script; the
+  form must still work without it (the server ignores what does not apply).
 - **Sortable tables (Expenses):** every column that has a sensible order is a header link
   (`.sort-link`): click to sort ascending, click again for descending; the sorted header is
   brighter with a ▲/▼ (`aria-sort` is set). The Expenses table opens sorted by merchant, A to Z. Rows with no value for the column (no end date,

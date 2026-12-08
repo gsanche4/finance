@@ -224,6 +224,7 @@ class TestExpectedChecks(unittest.TestCase):
             (date(2026, 11, 20), Basis.SCHEDULED),   # 11/1-11/14
             (date(2026, 12, 4), Basis.SCHEDULED),    # 11/15-11/28, one shift
             (date(2026, 12, 18), Basis.ESTIMATED),
+            (date(2026, 12, 31), Basis.ESTIMATED),   # 1/1/27 is a holiday, so paid the day before
         ])
 
     def test_through_is_not_included(self):

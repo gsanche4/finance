@@ -1,4 +1,4 @@
-"""The Jobs pages (under Manage): a table edited in place; delete asks first."""
+"""The Jobs pages (under Manage): a table, a form to add or edit, and a delete that asks first."""
 
 from uuid import UUID
 
@@ -8,15 +8,18 @@ from budget_planner.domain.job import Job
 from budget_planner.storage.job_csv import add_job, delete_job, update_job
 from budget_planner.storage.shift_csv import save_shifts
 from budget_planner.web.jobs import (
-    FORM_FIELDS,
+    DAY_CHOICES,
+    FREQUENCY_LABELS,
     JobRow,
+    blank_form_values,
     check_form,
     describe_errors,
     edit_cell,
+    form_values_for,
     job_rows,
 )
 from budget_planner.web.messages import add_message
-from budget_planner.web.pages import _jobs, _shifts, _write_to
+from budget_planner.web.pages import _jobs, _shifts, _today, _write_to
 
 TEXT = {"Content-Type": "text/plain; charset=utf-8"}
 
@@ -28,22 +31,41 @@ def _find_job(job_id: UUID) -> Job:
     abort(404)
 
 
+def _form_page(job: Job | None, values, errors, status=200):
+    return render_template(
+        "job_form.html", job=job, values=values, errors=errors,
+        frequency_options=[(f.value, label) for f, label in FREQUENCY_LABELS.items()],
+        day_options=DAY_CHOICES,
+    ), status
+
+
 def register_job_pages(app: Flask) -> None:
     @app.route("/jobs")
     def jobs():
-        return render_template("jobs.html", rows=job_rows(_jobs()))
+        return render_template("jobs.html", rows=job_rows(_jobs(), _today()))
 
-    @app.post("/jobs/add")
-    def job_add():
-        """Save a row typed into the table; answers with the new id or the problem."""
-        job, errors, _ = check_form(
-            {name: request.form.get(name, "") for name in FORM_FIELDS}, _jobs()
-        )
+    @app.route("/jobs/new", methods=["GET", "POST"])
+    def job_new():
+        if request.method == "GET":
+            return _form_page(None, blank_form_values(), {})
+        job, errors, values = check_form(request.form, _jobs())
         if job is None:
-            return describe_errors(errors), 400, TEXT
+            return _form_page(None, values, errors, 400)
         _write_to("JOBS_PATH", add_job, job)
         add_message(f"Added job {job.name}.")
-        return str(job.id), 200, TEXT
+        return redirect(url_for("jobs"))
+
+    @app.route("/jobs/<uuid:job_id>/edit", methods=["GET", "POST"])
+    def job_edit(job_id):
+        job = _find_job(job_id)
+        if request.method == "GET":
+            return _form_page(job, form_values_for(job), {})
+        updated, errors, values = check_form(request.form, _jobs(), job_id)
+        if updated is None:
+            return _form_page(job, values, errors, 400)
+        _write_to("JOBS_PATH", update_job, updated)
+        add_message(f"Saved job {updated.name}.")
+        return redirect(url_for("jobs"))
 
     @app.post("/jobs/<uuid:job_id>/cell")
     def job_cell(job_id):
@@ -55,7 +77,7 @@ def register_job_pages(app: Flask) -> None:
         if updated is None:
             return problem, 400, TEXT
         _write_to("JOBS_PATH", update_job, updated)
-        return render_template("job_row.html", row=JobRow(_find_job(job_id)))
+        return render_template("job_row.html", row=JobRow(_find_job(job_id), _today()))
 
     @app.route("/jobs/<uuid:job_id>/delete", methods=["GET", "POST"])
     def job_delete(job_id):

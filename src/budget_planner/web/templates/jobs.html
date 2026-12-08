@@ -6,22 +6,22 @@
 {{ manage_tabs('jobs') }}
 
 <div class="toolbar" aria-label="Options">
-  <button type="button" class="btn btn-primary" id="add-job">+ Add job</button>
+  <a class="btn btn-primary" id="add-job" href="{{ url_for('job_new') }}">+ Add job</a>
 </div>
 
-<section class="card list-card" id="jobs-root" data-csrf="{{ csrf_token() }}" data-add-url="{{ url_for('job_add') }}">
+<section class="card list-card" id="jobs-root" data-csrf="{{ csrf_token() }}">
+  {% if rows %}
   <div class="table-scroll">
   <table class="data editable jobs-table" id="jobs-table">
     <thead>
       <tr>
         <th scope="col">Job</th>
-        <th scope="col" class="num">Hourly Rate</th>
-        <th scope="col">Pays</th>
-        <th scope="col" class="hide-narrow">First Check</th>
-        <th scope="col" class="hide-medium">Period Ends</th>
-        <th scope="col" class="num hide-medium">Unpaid Meal</th>
+        <th scope="col" class="num">Pay</th>
+        <th scope="col" class="hide-narrow">How Often</th>
+        <th scope="col" class="hide-narrow hide-medium">Pay Schedule</th>
+        <th scope="col" class="hide-narrow">Next Check</th>
+        <th scope="col" class="hide-narrow" title="Your last day at this job. No pay is expected for work after it.">Last Day</th>
         <th scope="col" class="num hide-narrow">Tax</th>
-        <th scope="col" class="num hide-narrow">Take-Home</th>
         <th scope="col" class="num hide-narrow" title="Hours you expect in a pay period with no shifts yet. Blank uses your average.">Est. Hours</th>
         <th scope="col"><span class="sr-only">Actions</span></th>
       </tr>
@@ -31,7 +31,9 @@
     </tbody>
   </table>
   </div>
-  <p class="empty" id="jobs-empty"{% if rows %} hidden{% endif %}>No jobs yet. Use Add job.</p>
+  {% else %}
+  <p class="empty" id="jobs-empty">No jobs yet. Use Add job.</p>
+  {% endif %}
 </section>
 <script src="{{ url_for('static', filename='jobs.js') }}" defer></script>
 {% endblock %}

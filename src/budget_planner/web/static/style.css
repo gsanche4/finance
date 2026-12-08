@@ -245,6 +245,8 @@ td.cell-saved { animation: saved 1.2s ease-out; }
 }
 .row-delete { color: var(--danger); font-size: 0.8rem; margin-right: 10px; text-decoration: none; }
 .row-delete:hover { text-decoration: underline; }
+.row-edit { font-size: 0.8rem; margin-right: 10px; text-decoration: none; }
+.row-edit:hover { text-decoration: underline; }
 .bulk-field { margin-bottom: 10px; }
 .bulk-tick { margin: 0 0 4px; font-weight: 600; }
 .bulk-field input:not([type=checkbox]), .bulk-field select { width: 100%; }
@@ -366,3 +368,11 @@ table.calendar td { border: 1px solid var(--border); vertical-align: top; paddin
 }
 
 .starts-in { display: block; font-size: 0.85em; }
+
+[data-when][hidden] { display: none; }
+#job-form h2 { margin: 20px 0 8px; }
+#job-form h2:first-of-type { margin-top: 0; }
+#job-form h3 { margin: 16px 0 6px; font-size: 1rem; }
+.payday { border: 0; padding: 0; margin: 10px 0 0; }
+.payday legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+@media (min-width: 900px) { .form-grid-3 { grid-template-columns: 1fr 1fr 1fr; } }

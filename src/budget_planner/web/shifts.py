@@ -9,6 +9,7 @@ from budget_planner.domain.shift import Shift, minutes_between
 from budget_planner.storage.csv_io import parse_required_date
 from budget_planner.storage.job_csv import parse_whole_number
 from budget_planner.storage.shift_csv import parse_time
+from budget_planner.web.formatting import long_date
 
 FORM_FIELDS = (
     "job_id", "day", "start", "end", "meal_minutes",
@@ -53,6 +54,13 @@ def check_form(
     else:
         if parsed["meal_minutes"] < 0:
             errors["meal_minutes"] = "cannot be negative"
+
+    if "job_id" in parsed and "day" in parsed:
+        job = next(job for job in jobs if job.id == parsed["job_id"])
+        if job.is_salaried:
+            errors["job_id"] = f"{job.name} is salaried, so it has no shifts"
+        elif not job.works_on(parsed["day"]):
+            errors["day"] = f"the last day of {job.name} is {long_date(job.end_date)}"
 
     if "start" in parsed and "end" in parsed:
         span = None

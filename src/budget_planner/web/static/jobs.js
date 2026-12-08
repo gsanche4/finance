@@ -1,5 +1,5 @@
-// The Jobs table: click a cell to edit it, add a row by filling it in. The
-// server checks everything; this file only asks and shows the answer.
+// The Jobs table: click a cell to edit it. The server checks everything; this
+// file only asks and shows the answer.
 (function () {
   "use strict";
 
@@ -7,33 +7,14 @@
   if (!root) return;
   var csrf = root.dataset.csrf;
   var body = document.getElementById("jobs-body");
-  var empty = document.getElementById("jobs-empty");
-
-  var FREQUENCIES = [["biweekly", "Every 2 weeks"], ["weekly", "Every week"]];
-
-  function makeSelect(value) {
-    var select = document.createElement("select");
-    FREQUENCIES.forEach(function (pair) {
-      var option = document.createElement("option");
-      option.value = pair[0];
-      option.textContent = pair[1];
-      select.appendChild(option);
-    });
-    select.value = value;
-    return select;
-  }
+  if (!body) return;
 
   function makeInput(kind, value, label) {
-    var input;
-    if (kind === "select") {
-      input = makeSelect(value);
-    } else {
-      input = document.createElement("input");
-      input.type = kind === "date" ? "date" : "text";
-      if (kind !== "text" && kind !== "date") input.inputMode = "decimal";
-      input.autocomplete = "off";
-      input.value = value;
-    }
+    var input = document.createElement("input");
+    input.type = kind === "date" ? "date" : "text";
+    if (kind !== "text" && kind !== "date") input.inputMode = "decimal";
+    input.autocomplete = "off";
+    input.value = value;
     input.className = "cell-input";
     input.setAttribute("aria-label", label);
     return input;
@@ -103,7 +84,6 @@
       else if (event.key === "Escape") { event.preventDefault(); restore(); td.focus(); }
     });
     input.addEventListener("blur", function () { setTimeout(commit, 0); });
-    if (input.tagName === "SELECT") input.addEventListener("change", commit);
   }
 
   body.addEventListener("click", function (event) {
@@ -118,107 +98,4 @@
       startEdit(event.target);
     }
   });
-
-  // ---- adding a row ---------------------------------------------------------
-
-  var addButton = document.getElementById("add-job");
-  var draft = null;
-
-  // [field, label, kind, start value, cell class, needed to save]
-  var COLUMNS = [
-    ["name", "Job", "text", "", "", true],
-    ["hourly_rate", "Hourly rate", "money", "", "num", true],
-    ["frequency", "Pays", "select", "biweekly", "", false],
-    ["first_check_date", "First check", "date", "", "hide-narrow", true],
-    ["days_from_period_end_to_check", "Days from the last day of the pay period to the check", "number", "6", "hide-medium", false],
-    ["unpaid_meal_minutes", "Unpaid meal minutes", "number", "0", "num hide-medium", false],
-    ["tax_percent", "Tax percent (leave blank for none)", "percent", "", "num hide-narrow", false],
-    ["take_home_percent", "Take-home percent (instead of tax)", "percent", "", "num hide-narrow", false],
-    ["estimated_hours", "Estimated hours per pay period (leave blank to use your average)", "number", "", "num hide-narrow", false],
-  ];
-
-  function cancelDraft() {
-    if (draft) draft.remove();
-    draft = null;
-    if (empty && !body.querySelector("tr")) empty.hidden = false;
-  }
-
-  function startDraft() {
-    if (draft) { draft.querySelector("input").focus(); return; }
-    if (empty) empty.hidden = true;
-    draft = document.createElement("tr");
-    draft.className = "draft-row";
-    COLUMNS.forEach(function (column) {
-      var td = document.createElement("td");
-      if (column[4]) td.className = column[4];
-      var input = makeInput(column[2], column[3], column[1]);
-      input.name = column[0];
-      td.appendChild(input);
-      draft.appendChild(td);
-    });
-    var last = document.createElement("td");
-    var message = document.createElement("span");
-    message.className = "cell-error";
-    message.setAttribute("role", "alert");
-    message.hidden = true;
-    last.appendChild(message);
-    draft.appendChild(last);
-    body.insertBefore(draft, body.firstChild);
-    draft.querySelector("input").focus();
-
-    var saving = false;
-
-    function values() {
-      var found = {};
-      Array.prototype.forEach.call(draft.querySelectorAll("input, select"), function (input) {
-        found[input.name] = input.value.trim();
-      });
-      return found;
-    }
-
-    function complain(text) {
-      message.textContent = text;
-      message.hidden = false;
-    }
-
-    // Complete: save. Only the starting values: cancel. In between: say what is missing.
-    function settle() {
-      if (saving || !draft) return;
-      var found = values();
-      var touched = COLUMNS.some(function (column) { return found[column[0]] !== column[3]; });
-      if (!touched) { cancelDraft(); return; }
-      var missing = COLUMNS.filter(function (column) { return column[5] && found[column[0]] === ""; });
-      if (missing.length) {
-        complain("Fill in the job, hourly rate and first check date, or clear the row to cancel.");
-        return;
-      }
-      saving = true;
-      var data = new URLSearchParams(found);
-      data.set("csrf_token", csrf);
-      fetch(root.dataset.addUrl, { method: "POST", body: data, credentials: "same-origin" })
-        .then(function (response) {
-          return response.text().then(function (text) { return [response.ok, text]; });
-        })
-        .then(function (result) {
-          saving = false;
-          if (!result[0]) { complain(result[1]); return; }
-          window.location.reload();      // the list is sorted by name, so let the server place it
-        })
-        .catch(function () { saving = false; complain("Could not save. Is the app still running?"); });
-    }
-
-    draft.addEventListener("focusout", function (event) {
-      var next = event.relatedTarget;
-      if (next && draft && draft.contains(next)) return;
-      setTimeout(function () {
-        if (draft && !draft.contains(document.activeElement)) settle();
-      }, 0);
-    });
-    draft.addEventListener("keydown", function (event) {
-      if (event.key === "Enter") { event.preventDefault(); settle(); }
-      else if (event.key === "Escape") { event.preventDefault(); cancelDraft(); addButton.focus(); }
-    });
-  }
-
-  addButton.addEventListener("click", startDraft);
 })();
