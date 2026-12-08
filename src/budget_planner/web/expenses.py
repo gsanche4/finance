@@ -1,15 +1,20 @@
 """What the Expenses page and its form show and accept (no Flask in here)."""
 
 from collections.abc import Mapping
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from uuid import UUID, uuid4
+
+from dateutil.relativedelta import relativedelta
 
 from budget_planner.domain.card import Card, card_label
 from budget_planner.domain.category import canonical_category
 from budget_planner.domain.confirmation import first_unconfirmed, is_overdue
 from budget_planner.domain.expense import Expense
 from budget_planner.domain.expense_occurrence import ExpenseOccurrence
+from budget_planner.domain.pay_window import current_pay_window
+from budget_planner.domain.paycheck import Paycheck
 from budget_planner.domain.payment_frequency import PaymentFrequency
 from budget_planner.storage.expense_csv import (
     expense_row_errors,
@@ -44,6 +49,16 @@ class ExpenseRow:
     overdue: bool
     tracked: bool
     card_label: str
+    starts_in: int | None = None    # days until the first due date, when that is after this pay cycle
+
+    @property
+    def starts_later(self) -> bool:
+        """Not active yet: its first due date comes after the current pay cycle."""
+        return self.starts_in is not None
+
+    @property
+    def inactive(self) -> bool:
+        return self.starts_later or self.finished
 
     @property
     def finished(self) -> bool:
@@ -55,6 +70,7 @@ class ExpenseRow:
 class ExpenseGroup:
     title: str                 # empty when the list is not grouped
     rows: list[ExpenseRow]
+    section: str = ""          # on the Inactive side: "later" or "finished"
 
 
 @dataclass(frozen=True)
@@ -64,8 +80,8 @@ class ExpensesView:
     only_untracked: bool
     untracked_count: int
     total_count: int
-    finished: bool             # showing only the finished ones
-    finished_count: int
+    inactive: bool             # showing the ones not started yet and the finished ones
+    inactive_count: int
     sort: str = DEFAULT_SORT
     direction: str = "asc"
 
@@ -78,7 +94,7 @@ class ExpensesView:
         current = {
             "group": self.grouping if self.grouping != "none" else None,
             "filter": "untracked" if self.only_untracked else None,
-            "finished": "1" if self.finished else None,
+            "inactive": "1" if self.inactive else None,
             "sort": self.sort if (self.sort, self.direction) != (DEFAULT_SORT, "asc") else None,
             "dir": self.direction if (self.sort, self.direction) != (DEFAULT_SORT, "asc") else None,
         }
@@ -93,7 +109,18 @@ class ExpensesView:
         return self.params(sort=key, dir=flipped)
 
 
-def expense_row(expense: Expense, cards: list[Card], today: date) -> ExpenseRow:
+def cycle_end(paychecks: Sequence[Paycheck], today: date) -> date:
+    """The first day after the current pay cycle; one month ahead when no paycheck covers today."""
+    window = current_pay_window(list(paychecks), [], today)
+    return window.date_range.end if window else today + relativedelta(months=1)
+
+
+def expense_row(
+    expense: Expense, cards: list[Card], today: date, later_from: date | None = None
+) -> ExpenseRow:
+    """`later_from` is the cycle_end: an expense starting on or after it is not active yet."""
+    if later_from is None:
+        later_from = cycle_end((), today)
     occurrence = first_unconfirmed(expense, today)
     return ExpenseRow(
         expense=expense,
@@ -103,6 +130,11 @@ def expense_row(expense: Expense, cards: list[Card], today: date) -> ExpenseRow:
         ),
         tracked=expense.paid_through is not None,
         card_label=card_label(expense.card_id, cards),
+        starts_in=(
+            (expense.start_date - today).days
+            if occurrence and expense.start_date > today and expense.start_date >= later_from
+            else None
+        ),
     )
 
 
@@ -116,15 +148,44 @@ def _sorted(rows: list[ExpenseRow], sort: str, direction: str) -> list[ExpenseRo
     return with_value + without
 
 
+def _grouped(rows: list[ExpenseRow], grouping: str) -> list[ExpenseGroup]:
+    if grouping == "none":
+        return [ExpenseGroup("", rows)] if rows else []
+    keyed: dict[str, list[ExpenseRow]] = {}
+    for row in rows:
+        key = {
+            "category": row.expense.category,
+            "card": row.card_label,
+            "merchant": row.expense.merchant,
+        }[grouping]
+        keyed.setdefault(key, []).append(row)
+    return [ExpenseGroup(title, keyed[title]) for title in sorted(keyed, key=str.casefold)]
+
+
+def _inactive_groups(rows: list[ExpenseRow], grouping: str) -> list[ExpenseGroup]:
+    """The ones still to start, then the finished ones, each grouped as asked."""
+    groups = []
+    for section, heading, belongs in (
+        ("later", "Starts Later", lambda r: r.starts_later),
+        ("finished", "Finished", lambda r: r.finished),
+    ):
+        mine = [r for r in rows if belongs(r)]
+        for group in _grouped(mine, grouping):
+            title = f"{heading} · {group.title}" if group.title else f"{heading} ({len(mine)})"
+            groups.append(ExpenseGroup(title, group.rows, section))
+    return groups
+
+
 def expenses_view(
     expenses: list[Expense],
     cards: list[Card],
     today: date,
     grouping: str = "none",
     only_untracked: bool = False,
-    finished: bool = False,
+    inactive: bool = False,
     sort: str = DEFAULT_SORT,
     direction: str = "asc",
+    paychecks: Sequence[Paycheck] = (),
 ) -> ExpensesView:
     if grouping not in GROUPINGS:
         grouping = "none"
@@ -133,40 +194,27 @@ def expenses_view(
     if direction not in ("asc", "desc"):
         direction = "asc"
 
-    rows = [expense_row(expense, cards, today) for expense in expenses]
+    later_from = cycle_end(paychecks, today)
+    rows = [expense_row(expense, cards, today, later_from) for expense in expenses]
     untracked_count = sum(
         1 for r in rows if not r.tracked and r.next_due is not None
     )
-    finished_count = sum(1 for r in rows if r.finished)
+    inactive_count = sum(1 for r in rows if r.inactive)
     if only_untracked:
         rows = [r for r in rows if not r.tracked and r.next_due is not None]
-    elif finished:
-        rows = [r for r in rows if r.finished]
     else:
-        rows = [r for r in rows if not r.finished]
+        rows = [r for r in rows if r.inactive == inactive]
     rows = _sorted(rows, sort, direction)
 
-    if grouping == "none":
-        groups = [ExpenseGroup("", rows)] if rows else []
-    else:
-        keyed: dict[str, list[ExpenseRow]] = {}
-        for row in rows:
-            key = {
-                "category": row.expense.category,
-                "card": row.card_label,
-                "merchant": row.expense.merchant,
-            }[grouping]
-            keyed.setdefault(key, []).append(row)
-        groups = [ExpenseGroup(title, keyed[title]) for title in sorted(keyed, key=str.casefold)]
-
+    split = inactive and not only_untracked
     return ExpensesView(
-        groups=groups,
+        groups=_inactive_groups(rows, grouping) if split else _grouped(rows, grouping),
         grouping=grouping,
         only_untracked=only_untracked,
         untracked_count=untracked_count,
         total_count=len(expenses),
-        finished=finished,
-        finished_count=finished_count,
+        inactive=inactive,
+        inactive_count=inactive_count,
         sort=sort,
         direction=direction,
     )

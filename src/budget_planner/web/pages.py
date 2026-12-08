@@ -52,6 +52,7 @@ from budget_planner.web.expenses import (
     bulk_change,
     check_form,
     edit_cell,
+    cycle_end,
     expense_row,
     expenses_view,
     form_values_for,
@@ -124,6 +125,11 @@ def _shifts():
 def _income_through(through: date) -> list[Paycheck]:
     """Entered paychecks plus the ones your jobs' shifts say to expect, up to `through`."""
     return with_expected_paychecks(_jobs(), _shifts(), _paychecks(), _today(), through)
+
+
+def _cycle_paychecks() -> list[Paycheck]:
+    """The paychecks (entered or expected) that decide where the current pay cycle ends."""
+    return _income_through(_today() + relativedelta(months=2))
 
 
 def _expected_checks(through: date):
@@ -222,9 +228,10 @@ def register_pages(app: Flask) -> None:
         view = expenses_view(
             _expenses(), _cards(), _today(), grouping,
             only_untracked=request.args.get("filter") == "untracked",
-            finished=request.args.get("finished") == "1",
+            inactive=request.args.get("inactive") == "1",
             sort=request.args.get("sort", ""),
             direction=request.args.get("dir", "asc"),
+            paychecks=_cycle_paychecks(),
         )
         cards = _cards()
         return render_template(
@@ -316,11 +323,15 @@ def register_pages(app: Flask) -> None:
         if updated is None:
             return problem, 400, {"Content-Type": "text/plain; charset=utf-8"}
         _write(update_expense, updated)
-        row = expense_row(_find(_expenses(), expense_id), cards, _today())
+        row = expense_row(
+            _find(_expenses(), expense_id), cards, _today(),
+            cycle_end(_cycle_paychecks(), _today()),
+        )
         page = safe_next(request.form.get("next", ""), url_for("expenses"))
         return render_template(
             "expense_row.html", row=row, page_url=page,
             grouping=request.form.get("group", "none"),
+            section=request.form.get("section", ""),
             card_options=_card_options(cards),
         )
 

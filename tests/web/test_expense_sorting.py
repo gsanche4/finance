@@ -70,7 +70,7 @@ class TestSortingTheTable(WebTestCase):
         _, html = self.get_page("/expenses?sort=amount&dir=desc")
 
         self.assertIn("/expenses?group=category&amp;sort=amount&amp;dir=desc", html)
-        self.assertIn("/expenses?finished=1&amp;sort=amount&amp;dir=desc", html)
+        self.assertIn("/expenses?inactive=1&amp;sort=amount&amp;dir=desc", html)
 
     def test_every_sortable_column_has_a_header_link(self):
         _, html = self.get_page("/expenses")

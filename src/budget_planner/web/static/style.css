@@ -364,3 +364,5 @@ table.calendar td { border: 1px solid var(--border); vertical-align: top; paddin
 @media (max-width: 640px) {
   .chart .axis-text { font-size: 15px; }
 }
+
+.starts-in { display: block; font-size: 0.85em; }

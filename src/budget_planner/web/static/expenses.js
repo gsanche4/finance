@@ -79,6 +79,7 @@
       var body = new URLSearchParams({
         csrf_token: csrf, next: back, group: group,
         field: td.dataset.field, value: input.value,
+        section: td.closest("table").dataset.section || "",
       });
       fetch(td.dataset.url, { method: "POST", body: body, credentials: "same-origin" })
         .then(function (response) {

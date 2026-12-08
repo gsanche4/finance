@@ -84,7 +84,7 @@ class TestExpensesView(WebTestCase):
     def test_the_finished_view_lists_only_finished_expenses_with_no_next_due_date(self):
         ended = _create_expense(merchant="Old", start_date=date(2026, 1, 7), end_date=date(2026, 3, 7))
 
-        view = expenses_view(self.expenses_loaded + [ended], [], TODAY, finished=True)
+        view = expenses_view(self.expenses_loaded + [ended], [], TODAY, inactive=True)
 
         self.assertEqual([r.expense.merchant for r in view.groups[0].rows], ["Old"])
         self.assertIsNone(view.groups[0].rows[0].next_due)
@@ -95,7 +95,7 @@ class TestExpensesView(WebTestCase):
         view = expenses_view(self.expenses_loaded + [ended], [], TODAY)
 
         self.assertNotIn("Old", [r.expense.merchant for r in view.groups[0].rows])
-        self.assertEqual(view.finished_count, 1)
+        self.assertEqual(view.inactive_count, 1)
 
     def test_an_ended_expense_is_not_counted_as_untracked(self):
         ended = _create_expense(start_date=date(2026, 1, 7), end_date=date(2026, 3, 7))

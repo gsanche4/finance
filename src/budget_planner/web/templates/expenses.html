@@ -13,12 +13,13 @@
 </div>
 
 <div class="toolbar" aria-label="Options">
-  <a class="chip{% if not view.finished %} active{% endif %}" id="active-toggle"
-     href="{{ url_for('expenses', **view.params(finished=none)) }}"
-     {% if not view.finished %}aria-current="true"{% endif %}>Active</a>
-  <a class="chip{% if view.finished %} active{% endif %}" id="finished-toggle"
-     href="{{ url_for('expenses', **view.params(finished='1')) }}"
-     {% if view.finished %}aria-current="true"{% endif %}>Finished ({{ view.finished_count }})</a>
+  <a class="chip{% if not view.inactive %} active{% endif %}" id="active-toggle"
+     href="{{ url_for('expenses', **view.params(inactive=none)) }}"
+     {% if not view.inactive %}aria-current="true"{% endif %}>Active</a>
+  <a class="chip{% if view.inactive %} active{% endif %}" id="inactive-toggle"
+     href="{{ url_for('expenses', **view.params(inactive='1')) }}"
+     title="Not started yet, or finished"
+     {% if view.inactive %}aria-current="true"{% endif %}>Inactive ({{ view.inactive_count }})</a>
   <span class="sep"></span>
   <span class="subtle">Group by</span>
   {% for key, label in [('none', 'None'), ('category', 'Category'), ('card', 'Card'), ('merchant', 'Merchant')] %}
@@ -26,7 +27,7 @@
        href="{{ url_for('expenses', **view.params(group=key if key != 'none' else none)) }}"
        {% if view.grouping == key %}aria-current="true"{% endif %}>{{ label }}</a>
   {% endfor %}
-  {% if view.untracked_count and not view.finished %}
+  {% if view.untracked_count and not view.inactive %}
     <span class="sep"></span>
     <a class="chip{% if view.only_untracked %} active{% endif %}" id="untracked-filter"
        href="{{ url_for('expenses', **view.params(filter=none if view.only_untracked else 'untracked')) }}">
@@ -43,7 +44,7 @@
 
 {% if not view.groups %}
   <section class="card"><p class="empty" id="expenses-empty">
-    {% if view.only_untracked %}Every bill is tracked.{% elif view.finished %}No finished expenses.{% elif view.total_count == 0 %}No expenses yet. Add your first one.{% else %}Nothing to show.{% endif %}
+    {% if view.only_untracked %}Every bill is tracked.{% elif view.inactive %}No inactive expenses.{% elif view.total_count == 0 %}No expenses yet. Add your first one.{% else %}Nothing to show.{% endif %}
   </p></section>
 {% endif %}
 
@@ -52,7 +53,8 @@
   <section class="card list-card">
     {% if group.title %}<h2>{{ group.title|titled }}</h2>{% endif %}
     <div class="table-scroll">
-    <table class="data editable" id="expenses-{{ loop.index }}">
+    <table class="data editable" id="expenses-{{ loop.index }}" data-section="{{ group.section }}">
+      {% set later = group.section == 'later' %}
       <thead>
         <tr>
           <th scope="col" class="select-cell"><input type="checkbox" class="select-all" aria-label="Select every expense in this table"></th>
@@ -62,16 +64,16 @@
           {% if view.grouping != 'card' %}{{ sort_th('card', 'Card', 'hide-narrow col-card') }}{% endif %}
           {{ sort_th('amount', 'Amount', 'num col-amount') }}
           {{ sort_th('repeats', 'Repeats', 'hide-narrow col-repeats') }}
-          {{ sort_th('first', 'First due', 'hide-narrow hide-medium col-date') }}
+          {{ sort_th('first', 'First due', 'col-date' if later else 'hide-narrow hide-medium col-date') }}
           {{ sort_th('last', 'Last due', 'hide-narrow hide-medium col-date') }}
-          {{ sort_th('next', 'Next due', 'col-next') }}
+          {% if not later %}{{ sort_th('next', 'Next due', 'col-next') }}{% endif %}
           {{ sort_th('paid', 'Paid through', 'hide-narrow col-paid') }}
           <th scope="col" class="col-actions"><span class="sr-only">Actions</span></th>
         </tr>
       </thead>
       <tbody>
       {% for row in group.rows %}
-        {% with grouping=view.grouping %}{% include "expense_row.html" %}{% endwith %}
+        {% with grouping=view.grouping, section=group.section %}{% include "expense_row.html" %}{% endwith %}
       {% endfor %}
       </tbody>
     </table>

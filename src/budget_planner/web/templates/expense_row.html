@@ -8,6 +8,7 @@
 {% set expense = row.expense %}
 {% set back = page_url or here() %}
 {% set grouping = grouping|default('none') %}
+{% set later = section|default('') == 'later' %}{# not started yet: First due says it all, so no Next due column #}
 <tr class="expense-row{% if row.overdue %} overdue{% endif %}" data-id="{{ expense.id }}">
   <td class="select-cell">
     <input type="checkbox" name="ids" value="{{ expense.id }}" form="bulk-form"
@@ -25,13 +26,21 @@
   {% if grouping != 'card' %}{{ cell(expense, 'card_id', 'Card', expense.card_id or '', row.card_label|titled, 'card', ' hide-narrow') }}{% endif %}
   {{ cell(expense, 'amount', 'Amount', expense.amount.amount, expense.amount|dollars, 'money', ' num') }}
   {{ cell(expense, 'frequency', 'Repeats', expense.frequency.value, expense.frequency.value|titled, 'frequency', ' hide-narrow') }}
-  {{ cell(expense, 'start_date', 'First due date', expense.start_date.isoformat(), expense.start_date|short_date, 'date', ' hide-narrow hide-medium') }}
+  {% if later %}
+    <td class="cell" data-field="start_date" data-kind="date" data-label="First due date" data-value="{{ expense.start_date.isoformat() }}"
+        data-url="{{ url_for('expense_cell', expense_id=expense.id) }}" tabindex="0" title="Click to edit">{{ expense.start_date|short_date }}
+      {% if row.starts_later %}<span class="subtle starts-in">in {{ row.starts_in }} day{{ 's' if row.starts_in != 1 }}</span>{% endif %}</td>
+  {% else %}
+    {{ cell(expense, 'start_date', 'First due date', expense.start_date.isoformat(), expense.start_date|short_date, 'date', ' hide-narrow hide-medium') }}
+  {% endif %}
   {{ cell(expense, 'end_date', 'Last due date', expense.end_date.isoformat() if expense.end_date else '', expense.end_date|short_date if expense.end_date else '', 'date', ' hide-narrow hide-medium') }}
+  {% if not later %}
   <td>
     {% if row.next_due %}{{ row.next_due|short_date }}
       {% if row.overdue %}<span class="badge badge-danger">OVERDUE</span>{% endif %}
     {% else %}<span class="subtle">ended</span>{% endif %}
   </td>
+  {% endif %}
   {% if expense.paid_through %}
     {{ cell(expense, 'paid_through', 'Paid through', expense.paid_through.isoformat(), expense.paid_through|short_date, 'date', ' hide-narrow') }}
   {% else %}

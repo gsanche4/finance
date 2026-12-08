@@ -219,17 +219,18 @@ row separators, uppercase 0.8rem `--subtle` header, `tfoot` bold. Numbers: class
   (`static/icon-dialog.js`): choose a file, Save, "Remove picture" (only when there is one),
   Cancel (Escape and a click outside also close it). Pictures are edited only here, never
   from an expense (expenses just show their merchant's picture).
-- **Finished expenses:** an expense with no bill left to pay (ended, and every bill confirmed
-  or never tracked) is not in the Expenses list. A two-way switch at the left of the toolbar,
-  `Active | Finished (N)` (always visible, chips, the open side `.active`), changes the list:
-  Finished shows only those. A state that hides records must be a visible switch with a count,
-  never a hidden toggle. Anything still owed, even on an ended expense, stays in Active
-  and overdue.
+- **Active and inactive expenses:** an expense that does not start until after the current pay
+  cycle or has no bill left to pay (ended, and every bill confirmed or never tracked) is not in
+  the Active list. A two-way switch at the left of the toolbar, `Active | Inactive (N)` (always
+  visible, chips, the open side `.active`), changes the list. Inactive shows two titled sections,
+  "Starts Later" (no Next Due column, since First Due says it; "in N days" under it) then "Finished".
+  A state that hides records must be a visible switch with a count, never a hidden toggle.
+  Anything still owed, even on an ended expense, stays in Active and overdue.
 - **Sortable tables (Expenses):** every column that has a sensible order is a header link
   (`.sort-link`): click to sort ascending, click again for descending; the sorted header is
   brighter with a ▲/▼ (`aria-sort` is set). The Expenses table opens sorted by merchant, A to Z. Rows with no value for the column (no end date,
   nothing paid yet) go last either way; ties break by merchant. The sort lives in the address
-  (`?sort=amount&dir=desc`) and every other link on the page (grouping, Active/Finished)
+  (`?sort=amount&dir=desc`) and every other link on the page (grouping, Active/Inactive)
   keeps it (`ExpensesView.params`). Sorting applies inside each group. Do not sort in the
   browser; the server does it so reloads and links agree.
 - **Calendar (Income > Schedule):** a plain `table.calendar` (7 equal columns); every day is one link (`.cal-link`),

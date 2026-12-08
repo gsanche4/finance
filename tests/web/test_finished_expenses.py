@@ -40,11 +40,11 @@ class TestFinishedExpenses(WebTestCase):
         text = visible_text(html)
 
         self.assertIn("Active", text)
-        self.assertIn("Finished (2)", text)
-        self.assertIn('id="finished-toggle"', html)
+        self.assertIn("Inactive (2)", text)
+        self.assertIn('id="inactive-toggle"', html)
 
-    def test_the_finished_switch_shows_only_the_finished_expenses(self):
-        _, html = self.get_page("/expenses?finished=1")
+    def test_the_inactive_switch_shows_only_the_finished_expenses(self):
+        _, html = self.get_page("/expenses?inactive=1")
         text = visible_text(html)
 
         self.assertCountEqual(merchants_listed(html), ["Florist", "Old Course"])
@@ -53,26 +53,26 @@ class TestFinishedExpenses(WebTestCase):
 
     def test_the_switch_marks_which_side_is_open(self):
         _, active = self.get_page("/expenses")
-        _, finished = self.get_page("/expenses?finished=1")
+        _, finished = self.get_page("/expenses?inactive=1")
 
         self.assertRegex(active, r'class="chip active" id="active-toggle"')
-        self.assertRegex(finished, r'class="chip active" id="finished-toggle"')
+        self.assertRegex(finished, r'class="chip active" id="inactive-toggle"')
 
     def test_with_nothing_finished_the_switch_says_so(self):
         self.expenses_path.write_text(EXPENSES, encoding="utf-8")
 
-        _, html = self.get_page("/expenses?finished=1")
+        _, html = self.get_page("/expenses?inactive=1")
 
-        self.assertIn("Finished (0)", visible_text(html))
-        self.assertIn("No finished expenses.", visible_text(html))
+        self.assertIn("Inactive (0)", visible_text(html))
+        self.assertIn("No inactive expenses.", visible_text(html))
 
     def test_grouping_keeps_the_side_you_are_on(self):
-        _, html = self.get_page("/expenses?finished=1")
+        _, html = self.get_page("/expenses?inactive=1")
 
-        self.assertIn("group=category&amp;finished=1", html)
+        self.assertIn("group=category&amp;inactive=1", html)
 
     def test_finished_expenses_can_still_be_selected_for_deleting(self):
-        _, html = self.get_page("/expenses?finished=1")
+        _, html = self.get_page("/expenses?inactive=1")
 
         self.assertIn(f'value="{PAID_ONCE}"', html)
 

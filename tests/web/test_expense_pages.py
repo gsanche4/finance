@@ -125,7 +125,7 @@ class TestExpensesPage(WebTestCase):
             encoding="utf-8",
         )
 
-        _, html = self.get_page("/expenses?finished=1")
+        _, html = self.get_page("/expenses?inactive=1")
 
         self.assertIn("ended", html)
         self.assertEqual([f for f in forms_of(html) if f["action"].endswith("/paid")], [])
