@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import post_button, icon, outflow %}
+{% from "chart_macros.html" import donut_chart %}
 {% block title %}Dashboard · Budget{% endblock %}
 {% block content %}
 <h1>Budget Dashboard</h1>
@@ -129,6 +130,7 @@
     <h2 id="categories-heading">Spending by Category</h2>
     <p class="subtle">{{ view.month.start|month_year }}</p>
     {% if view.categories %}
+      {{ donut_chart(view.category_donut, "Spending by category, " ~ (view.month.start|month_year), "Total", view.categories_total|dollars) }}
       <table class="data">
         <thead>
           <tr>
@@ -141,8 +143,7 @@
         {% for row in view.categories %}
           <tr class="category-row">
             <td>
-              {{ row.category|titled }}
-              <meter min="0" max="100" value="{{ row.share }}" aria-label="{{ row.category|titled }} share"></meter>
+              <span class="swatch b{{ row.slot }}"></span>{{ row.category|titled }}
             </td>
             <td class="num">{{ row.total|dollars }}</td>
             <td class="num">{{ row.share|percent }}</td>

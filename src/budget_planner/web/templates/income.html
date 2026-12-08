@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import income_tabs, outflow %}
+{% from "chart_macros.html" import column_chart %}
 {% block title %}Income · Budget{% endblock %}
 {% block content %}
 <h1>Income</h1>
@@ -13,6 +14,7 @@
     </nav>
   </div>
   {% if summary.count %}
+    {{ column_chart(trend, "Take-home income by month, " ~ year) }}
     <div class="table-scroll">
     <table class="data" id="summary-table">
       <thead>

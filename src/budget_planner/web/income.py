@@ -5,6 +5,9 @@ from uuid import UUID, uuid4
 
 from budget_planner.domain.money import Money
 from budget_planner.domain.paycheck import Paycheck, validate_paycheck_amount
+from budget_planner.domain.income_summary import summarize_income
+from budget_planner.web.charts import Column, ColumnChart, Series, column_chart
+from budget_planner.web.formatting import dollars
 from budget_planner.storage.paycheck_csv import (
     paycheck_row_errors,
     paycheck_to_row,
@@ -87,3 +90,32 @@ def edit_cell(
     if updated is None:
         return None, errors.get(field) or describe_errors(errors)
     return updated, ""
+
+
+TAKE_HOME = Series("Take home", slot=1)
+MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def income_trend_chart(paychecks: list[Paycheck], year: int) -> ColumnChart | None:
+    """Take-home for each month of `year` (paychecks are the entered ones of that year).
+
+    A month with no paycheck is an empty slot, so a gap in what you entered shows
+    as a gap. The hover text gives the month's gross and what was taken out.
+    """
+    if not paychecks:
+        return None
+    columns = []
+    for month, name in enumerate(MONTH_NAMES, start=1):
+        in_month = [p for p in paychecks if p.check_date.month == month]
+        totals = summarize_income(in_month)
+        tip = [f"{name} {year}", f"Take home {dollars(totals.take_home)}"]
+        if in_month:
+            tip += [
+                f"Gross {dollars(totals.before_tax)}",
+                f"Federal {dollars(totals.federal_tax)}",
+                f"State {dollars(totals.state_tax)}",
+                f"Other {dollars(totals.other_deductions)}",
+            ]
+        columns.append(Column(name, [totals.take_home.amount], tip))
+    return column_chart(columns, [TAKE_HOME], height=130)     # half height: it sits above a table
+

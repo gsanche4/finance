@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import outflow %}
+{% from "chart_macros.html" import flow_chart %}
 {% block title %}Cash flow · Budget{% endblock %}
 {% macro net(amount) -%}
   <span{% if amount.amount < 0 %} class="negative"{% endif %}>{{ amount|dollars }}</span>
@@ -38,6 +39,16 @@
     <tr class="detail-line" data-group="{{ group }}" hidden><td colspan="4" class="subtle">Nothing in this period.</td></tr>
   {% endif %}
 {% endmacro %}
+
+<section class="card list-card" id="forecast-chart" aria-labelledby="chart-heading">
+  <div class="owed-head">
+    <h2 id="chart-heading">Cash Flow By Month</h2>
+    <nav class="chips" aria-label="Year">
+      {% for y in years %}<a class="chip{% if y == year %} active{% endif %}" href="{{ url_for('forecast', year=y, by=view.by, months=months_text) }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}</a>{% endfor %}
+    </nav>
+  </div>
+  {{ flow_chart(chart, "Income, expenses and net for each month of " ~ year) }}
+</section>
 
 <section class="card list-card" id="forecast-root">
   <h2>By {{ 'Pay Check' if view.by == 'check' else 'Month' }}: {{ view.date_range|period }}</h2>

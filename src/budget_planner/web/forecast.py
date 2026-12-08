@@ -14,7 +14,10 @@ from budget_planner.domain.forecast import (
     forecast_by_month,
 )
 from budget_planner.domain.occurrences_in import occurrences_in
+from budget_planner.domain.money import Money
 from budget_planner.domain.paycheck import Paycheck
+from budget_planner.web.charts import FlowChart, FlowColumn, flow_chart
+from budget_planner.web.formatting import dollars, period
 
 DEFAULT_MONTHS = 12
 MAX_MONTHS = 60
@@ -103,3 +106,38 @@ def forecast_view(
         by=by, months=months, date_range=date_range, forecast=forecast,
         details=details, overdue_bills=[BillLine(o, True) for o in overdue],
     )
+
+
+def year_flow_chart(
+    expenses: list[Expense], paychecks: list[Paycheck], today: date, year: int
+) -> FlowChart:
+    """January to December of `year`: income up, expenses down, net as a line.
+
+    Months before this one are pale (they are over), this month and later are
+    solid, and the net line turns dashed after this month (it is a projection).
+    """
+    whole_year = DateRange(date(year, 1, 1), date(year + 1, 1, 1))
+    rows = forecast_by_month(expenses, paychecks, whole_year).rows
+    columns = []
+    for row in rows:
+        start = row.date_range.start
+        if (start.year, start.month) < (today.year, today.month):
+            phase = "past"
+        elif (start.year, start.month) == (today.year, today.month):
+            phase = "now"
+        else:
+            phase = "future"
+        columns.append(FlowColumn(
+            start.strftime("%b"), row.income.amount, row.expenses.amount,
+            [
+                start.strftime("%B %Y"), f"Income {dollars(row.income)}",
+                f"Expenses {dollars(row.expenses)}", f"Net {dollars(row.net)}",
+            ],
+            phase,
+        ))
+    return flow_chart(columns)
+
+
+def chart_years(paychecks: list[Paycheck], today: date) -> list[int]:
+    """Years you can look at: each with a paycheck, this one and the next, newest first."""
+    return sorted({p.check_date.year for p in paychecks} | {today.year, today.year + 1}, reverse=True)

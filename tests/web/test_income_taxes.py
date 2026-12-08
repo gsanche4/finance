@@ -171,3 +171,18 @@ class TestSummaryBySource(WebTestCase):
 
         self.assertIn("refreshSummary()", js)
         self.assertIn('"income-summary"', js)
+
+
+class TestIncomeCharts(WebTestCase):
+    def test_the_summary_has_a_take_home_by_month_chart_with_a_table_for_readers(self):
+        _, html = self.get_page("/income?view=paychecks")
+
+        self.assertIn('aria-label="Take-home income by month, 2026"', html)
+        self.assertIn('data-tip="Nov 2026|Take home $2,450.00', html)
+
+    def test_an_empty_year_has_no_chart(self):
+        self.paychecks_path.write_text("id,source,check_date,amount\n", encoding="utf-8")
+
+        _, html = self.get_page("/income?view=paychecks")
+
+        self.assertNotIn("chart-columns", html)

@@ -22,6 +22,7 @@ from budget_planner.web.income import (
     check_form,
     describe_errors,
     edit_cell,
+    income_trend_chart,
     newest_first,
 )
 from budget_planner.web.messages import add_message
@@ -82,6 +83,7 @@ def register_income_pages(app: Flask) -> None:
             years=years, year=year,
             summary=summarize_income(in_year),
             by_source=summarize_by_source(in_year),
+            trend=income_trend_chart(in_year, year),
             sources=known_sources(entered),
         )
 

@@ -1,3 +1,4 @@
+import re
 import unittest
 from datetime import date
 
@@ -256,7 +257,10 @@ class TestSecurity(WebTestCase):
 
         self.assertNotIn("http://", html.replace("http://www.w3.org", ""))
         self.assertNotIn("https://", html)
-        self.assertNotIn("<script", html)
+        scripts = re.findall(r"<script[^>]*>.*?</script>", html, flags=re.S)
+        for script in scripts:              # only our own files, never code written into the page
+            self.assertRegex(script, r'^<script src="/static/[\w.-]+" defer></script>$')
+        self.assertEqual(html.count("<script"), len(scripts))
 
     def test_the_page_cannot_be_changed_by_posting_to_it(self):
         response = self.client.post("/")
@@ -291,3 +295,20 @@ class TestOtherPages(WebTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCategoryDonut(WebTestCase):
+    def test_the_dashboard_draws_a_ring_and_each_category_row_has_its_colour_swatch(self):
+        _, html = self.get_page("/")
+
+        self.assertIn('class="donut-row"', html)
+        self.assertEqual(html.count('class="arc s'), 4)           # four categories this month
+        self.assertEqual(html.count('class="swatch b'), 4)
+        self.assertIn("$181.98", visible_text(html))               # the total in the middle
+
+    def test_a_category_keeps_the_same_colour_on_the_ring_and_in_the_table(self):
+        _, html = self.get_page("/")
+
+        ring = set(re.findall(r'class="arc s(\d)"', html))
+        table = set(re.findall(r'class="swatch b(\d)"', html))
+        self.assertEqual(ring, table)

@@ -311,3 +311,53 @@ tokens; breakpoints are 640 / 900 / 1100 only; font sizes are 0.8 / 0.9 / 1.0 / 
 documented as the default `.btn` look; pivot rows have a focus ring (they were already
 keyboard-reachable). Left as is: `.cell-input` (intentionally compact), and the classes
 `select-all`, `expense-row`, `icon-field`, `actions-stack` (hooks for JS/tests, no styling).
+
+## 8. Charts and data visuals
+
+Charts are **server-drawn inline SVG** (`web/charts.py` works out the shapes with no Flask in it,
+`templates/chart_macros.html` draws them, `static/charts.js` only shows tooltips). No chart library:
+the CSP bans inline scripts and other sites, and plain SVG themes through CSS variables and is
+testable. A chart **adds** to a page and never replaces its table: the table (or a `sr-only` table
+inside the chart) carries every number for screen readers and tests.
+
+**Pick the form by the job.** Money in and out per period -> **income up, expenses down from a zero line, net as a line on top** (Cash flow; never grouped side-by-side bars, which are hard to read over time). Magnitude per period -> columns. One whole split into parts -> donut (a single segmented bar was tried and rejected by the owner)
+(only with the legend table beside it). Change over months -> columns (not a line: a month with no
+paycheck must read as a gap). A single headline number -> a plain figure, not a chart.
+
+**Colour is one fixed set, by slot.** `--series-1..8` in `style.css` (light and dark steps of the
+same hues); marks use `.s1`-`.s8` (fill) and `.b1`-`.b8` (swatch background). `--series-0` is the
+neutral grey for "Other". Rules:
+- Slots are assigned in order and never cycled. A ninth series folds into "Other".
+- **Colour follows the thing, never its rank or the month shown.** A category's slot is its A to Z
+  place among *all* categories (`category_slots`), so it keeps its colour on every chart and month.
+- Cash flow: Income = slot 1 (blue), Expenses = slot 2 (orange), Net = the text colour as a 2px line with **no markers**. Red stays reserved for
+  overdue/negative text (the sign rule in section 2), so expense *bars* are orange, not red.
+- Text never wears the series colour. Labels, values and legends use `--text` / `--subtle`; a small
+  swatch carries identity.
+
+**Marks.** Columns are at most 24px wide, square at the baseline and 4px rounded at the data end,
+2px gap between neighbours, always from a zero baseline (never truncated). Gridlines are 1px
+`--border`, solid, with $ tick labels in `--subtle` (full under $10,000, `$12K` above, one style per
+axis). A zero value draws nothing. Donut: ring 62% hole, 2px gaps, the total in the middle, the legend
+table beside or under it (the legend repeats the numbers; the ring never prints labels on its parts).
+
+**Labels and legends.** Two or more series -> a legend above the plot (swatch + name). One series ->
+no legend (the heading names it). Never print a number on every mark: the tooltip and the table carry
+them. X labels are thinned automatically so none touch.
+
+**Interaction.** Each column or ring part is a focusable target (`data-tip`, first `|` part is the
+heading) wider than the mark itself; hover or keyboard focus shows a tooltip. Charts need no click.
+
+**Text size.** An SVG scales with its box, so charts are drawn at about the page's width (1080 units) and axis text is 11px, which lands near 11px on a desktop screen. Never let a chart scale much past that: text that is bigger than the page's own makes the page look small. On a phone the chart keeps a 760px minimum inside `.chart-scroll` (it scrolls sideways) and axis text is bumped to 15 units so it still lands near 11px.
+
+
+**Where charts live (so far).** Cash flow (income vs expenses per pay check or month), Dashboard
+(spending by category donut), Income > Paychecks (take-home by month). New charts follow this section;
+anything new that breaks a rule here needs the rule changed here first.
+
+**Cash flow chart (the Monarch-style one).** One calendar year at a time (year chips in the card
+header), twelve months, income up and expenses down from a zero line, net as a line. Wide bars
+(up to 56px, the one exception to the 24px cap), 4px rounded data ends. **No legend** (owner's
+choice: up is income, down is expenses). Months already over are pale (40% opacity), this month
+and later are solid, and the net line is solid up to this month and dashed after it (a projection).
+The pay-check/month table below keeps its own controls.

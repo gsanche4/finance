@@ -16,6 +16,10 @@
   --hover: rgba(127, 127, 127, 0.12);
   --scrim: rgba(0, 0, 0, 0.5);
   --tint: rgba(127, 127, 127, 0.14);
+  /* Chart colours: eight categorical slots, in this fixed order (DESIGN.md "Charts"). */
+  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100;
+  --series-5: #e87ba4; --series-6: #008300; --series-7: #6250d6; --series-8: #e34948;
+  --series-0: #8a94a3;
   --radius-card: 10px;
   --radius-control: 8px;
   --radius-small: 6px;
@@ -37,6 +41,9 @@
     --callout-bg: #1c2a44;
     --ok: #5fd07a;
     --ok-bg: #16301f;
+    --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
+    --series-5: #d55181; --series-6: #0ca30c; --series-7: #9085e9; --series-8: #e66767;
+    --series-0: #6b7686;
   }
 }
 
@@ -324,4 +331,36 @@ table.calendar td { border: 1px solid var(--border); vertical-align: top; paddin
 @media (max-width: 640px) {
   table.calendar td { height: 52px; }
   .cal-count { display: inline-block; margin-left: 2px; font-size: 0.8rem; font-weight: 700; color: var(--accent); }
+}
+
+/* ---- Charts (see DESIGN.md "Charts") ---- */
+.chart-figure { margin: 12px 0 12px; }
+.chart-scroll { overflow-x: auto; }
+.chart { display: block; width: 100%; height: auto; }
+.chart-columns { min-width: 760px; }
+.chart .grid { stroke: var(--border); stroke-width: 1; }
+.chart .axis-text { fill: var(--subtle); font-size: 11px; font-family: inherit; }
+.chart .center-label { fill: var(--subtle); font-size: 11px; font-family: inherit; text-anchor: middle; }
+.chart .center-value { fill: var(--text); font-size: 18px; font-weight: 700; font-family: inherit; text-anchor: middle; }
+.chart-hit { fill: transparent; outline: none; }
+.chart-hit:hover, .chart-hit:focus-visible { fill: var(--hover); }
+.chart .arc:hover, .chart .arc:focus-visible { opacity: 0.85; outline: none; }
+.s0 { fill: var(--series-0); } .s1 { fill: var(--series-1); } .s2 { fill: var(--series-2); }
+.s3 { fill: var(--series-3); } .s4 { fill: var(--series-4); } .s5 { fill: var(--series-5); }
+.s6 { fill: var(--series-6); } .s7 { fill: var(--series-7); } .s8 { fill: var(--series-8); }
+.chart-key { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 0 0 8px; padding: 0; font-size: 0.9rem; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: baseline; }
+.b0 { background: var(--series-0); } .b1 { background: var(--series-1); } .b2 { background: var(--series-2); }
+.b3 { background: var(--series-3); } .b4 { background: var(--series-4); } .b5 { background: var(--series-5); }
+.b6 { background: var(--series-6); } .b7 { background: var(--series-7); } .b8 { background: var(--series-8); }
+.chart-tip { position: fixed; z-index: 20; pointer-events: none; padding: 6px 10px; border-radius: var(--radius-small); background: var(--text); color: var(--bg); font-size: 0.85rem; line-height: 1.35; box-shadow: 0 2px 8px var(--scrim); max-width: 260px; }
+.chart-tip strong { display: block; }
+.donut-row { display: flex; justify-content: center; margin: 4px 0 12px; }
+.donut-row .chart { width: 200px; max-width: 100%; }
+.chart .zero-line { stroke: var(--subtle); stroke-width: 1; }
+.chart .pale { opacity: 0.4; }
+.chart .net-line.projected { stroke-dasharray: 7 6; }
+.chart .net-line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+@media (max-width: 640px) {
+  .chart .axis-text { font-size: 15px; }
 }

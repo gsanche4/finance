@@ -142,3 +142,33 @@ class NavigationTests(WebTestCase):
         self.assertIn('href="/categories"', html)
         self.assertNotIn("/pay-windows", html)
         self.assertEqual(self.client.get("/pay-windows").status_code, 404)
+
+
+class ForecastChartTests(WebTestCase):
+    def test_the_chart_is_one_column_for_each_month_of_the_year_with_no_legend(self):
+        _, html = self.get_page("/forecast")
+
+        self.assertIn('id="forecast-chart"', html)
+        self.assertIn('class="chart chart-columns chart-flow"', html)
+        self.assertEqual(html.count('class="chart-hit"'), 12)
+        self.assertNotIn("chart-key", html)
+        self.assertNotIn("net-dot", html)
+
+    def test_past_months_are_pale_and_the_line_turns_dashed_after_this_month(self):
+        _, html = self.get_page("/forecast")             # today is 11/13/26
+
+        self.assertIn(" pale", html)
+        self.assertIn('class="net-line projected"', html)
+        self.assertIn('data-tip="November 2026|Income $', html)
+
+    def test_you_can_switch_the_year(self):
+        _, html = self.get_page("/forecast?year=2027")
+
+        self.assertIn('aria-label="Income, expenses and net for each month of 2027"', html)
+        self.assertIn('data-tip="January 2027|', html)
+        self.assertIn('aria-current="page">2027<', html)
+
+    def test_a_year_that_is_not_offered_falls_back_to_this_year(self):
+        _, html = self.get_page("/forecast?year=1999")
+
+        self.assertIn("each month of 2026", html)

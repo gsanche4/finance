@@ -24,6 +24,8 @@ from budget_planner.domain.pay_window import (
 )
 from budget_planner.domain.paycheck import Paycheck
 from budget_planner.domain.summary import summarize_by_category
+from budget_planner.web.formatting import titled
+from budget_planner.web.charts import Donut, category_slices, category_slots, donut
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,7 @@ class CategoryRow:
     category: str
     total: Money
     share: Decimal   # percent of the month's total
+    slot: int = 0    # chart colour (0 = the grey "Other")
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,7 @@ class DashboardView:
     month: DateRange
     categories: list[CategoryRow]
     categories_total: Money
+    category_donut: Donut | None
     pay_window: PayWindowCard
     still_to_pay: StillToPay | None   # None when there is no current pay window
 
@@ -119,6 +123,15 @@ def dashboard_view(
     month = DateRange.month(today.year, today.month)
     summary = summarize_by_category(occurrences_in(expenses, month))
 
+    slots = category_slots([e.category for e in expenses])
+    rows = [
+        CategoryRow(item.category, item.total, item.share, slots.get(item.category.casefold(), 0))
+        for item in summary.categories
+    ]
+    slices = category_slices(
+        [(titled(r.category), r.total.amount, r.share) for r in rows], slots
+    )
+
     return DashboardView(
         today=today,
         upcoming=upcoming,
@@ -131,11 +144,9 @@ def dashboard_view(
             if e.paid_through is None and first_unconfirmed(e, today) is not None
         ),
         month=month,
-        categories=[
-            CategoryRow(item.category, item.total, item.share)
-            for item in summary.categories
-        ],
+        categories=rows,
         categories_total=summary.grand_total,
+        category_donut=donut(slices) if slices else None,
         pay_window=_pay_window_card(window, paychecks, today),
         still_to_pay=still_to_pay(window, expenses, today) if window else None,
     )
